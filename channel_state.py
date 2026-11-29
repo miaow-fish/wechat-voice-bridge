@@ -217,6 +217,8 @@ def recent_dialogue(peer,before=None,*,for_call=False,bound_key=None):
                     elif x["kind"]==34:
                         messages.append("〔微信语音转写〕\n"+x["transcript"]+("〔"+x["tone"]+"〕" if x["tone"] else ""))
                     elif x["kind"]==3: messages.append("〔此前发送了图片〕")
+                    elif x["kind"]==43 and x["transcript"]:
+                        messages.append(x["body"]+"\n〔视频转写〕\n"+x["transcript"])
                     else: messages.append(x["body"])
                 words="\n".join(messages)
             reply,receipt=delivered_reply(db,row,for_call=for_call)

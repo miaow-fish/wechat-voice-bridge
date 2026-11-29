@@ -133,6 +133,8 @@ def events(db, turn):
             text = row["transcript"] or "〔微信语音〕"
         elif row["kind"] == 3:
             text = "〔微信图片〕"
+        elif row["kind"] == 43 and row["transcript"]:
+            text = row["body"] + "\n〔视频转写〕\n" + row["transcript"]
         else:
             text = row["body"]
         if text:

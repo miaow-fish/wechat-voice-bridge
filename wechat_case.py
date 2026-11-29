@@ -24,15 +24,15 @@ def esc(value):
     return quote(str(value), safe="")
 
 
-def wx(path="", data=None, idem=None, *, binary=False):
+def wx(path="", data=None, idem=None, *, binary=False, max_bytes=LIMIT):
     headers = {"Authorization": "Bearer " + TOKEN.read_text().strip(), "Content-Type": "application/json"}
     if idem:
         headers["Idempotency-Key"] = idem
     req = Request(HOST + SCOPE + path, headers=headers,
                   data=None if data is None else json.dumps(data).encode())
     with HTTP.open(req, timeout=20) as response:
-        result = response.read(LIMIT + 1)
-    if len(result) > LIMIT:
+        result = response.read(max_bytes + 1)
+    if len(result) > max_bytes:
         raise ValueError("微信数据超过单次下载上限")
     return result if binary else json.loads(result)
 
@@ -62,16 +62,17 @@ class UnavailableMedia(ValueError):
         } else "media_unavailable"
 
 
-def media(message_id, qualities):
+def media(message_id, qualities, *, max_bytes=LIMIT, kind=None):
     ref = "/messages/" + esc(message_id)
-    assets = [a for a in wx(ref + "/media").get("items", []) if a.get("messageId") == message_id and a.get("id")]
+    assets = [a for a in wx(ref + "/media").get("items", [])
+              if a.get("messageId") == message_id and a.get("id") and (kind is None or a.get("kind")==kind)]
     reason = None
     for quality in qualities:
         asset = next((a for a in assets if a.get("variant") == quality
                       and a.get("state") not in ("unsupported", "expired", "recalled")), None)
         if not asset:
             continue
-        if max(asset.get("byteLength") or 0, asset.get("advertisedByteLength") or 0) > LIMIT:
+        if max(asset.get("byteLength") or 0, asset.get("advertisedByteLength") or 0) > max_bytes:
             continue
         path = "/media/" + esc(asset["id"])
         if asset.get("state") != "available":
@@ -85,7 +86,7 @@ def media(message_id, qualities):
                     break
                 time.sleep(.5)
         if asset.get("state") == "available":
-            data = wx(path + "/content", binary=True)
+            data = wx(path + "/content", binary=True, max_bytes=max_bytes)
             if not data or (asset.get("sha256") and hashlib.sha256(data).hexdigest() != asset["sha256"]):
                 raise ValueError("微信媒体校验失败")
             return data
