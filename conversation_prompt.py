@@ -45,13 +45,15 @@ def build(cfg, instructions, history, current, notes=(), *, now=None, private=Fa
             {"role": "user", "content": content}]
 
 
-def with_chat_note(messages, note):
+def with_chat_note(messages, note, *, attachments=()):
     """Refine a chat draft with the original history, attachments and turn clock."""
     original = messages[-1]["content"]
     extra = NOTE_HEADER + note
     if isinstance(original, str):
         words, clock = original.rsplit(CLOCK_HEADER, 1)
-        content = words + extra + CLOCK_HEADER + clock
+        content = ([{"type":"text", "text":words + extra}, *attachments,
+                    {"type":"text", "text":CLOCK_HEADER + clock}]
+                   if attachments else words + extra + CLOCK_HEADER + clock)
     else:
-        content = [*original[:-1], {"type": "text", "text": extra}, original[-1]]
+        content = [*original[:-1], {"type": "text", "text": extra}, *attachments, original[-1]]
     return [*messages[:-1], {"role": "user", "content": content}]

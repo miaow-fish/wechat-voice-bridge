@@ -326,6 +326,7 @@ function applyState(s,force=false,discard=[]){
     mergeSwitch.checked = cfg.merge_messages;
     el("splitBubbles").checked=cfg.split_bubbles;
     el("wakeTimers").checked=cfg.wake_timers;
+    el("momentsPhotos").checked=cfg.moments_photos;
     mergeSeconds.value = cfg.merge_wait_seconds ?? "";
     syncMergeControls();
     renderServices();renderModules();renderAssets();controlStamp=stamp;

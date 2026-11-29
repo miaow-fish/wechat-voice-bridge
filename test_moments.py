@@ -3,9 +3,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import channel_state as st
+import conversation_prompt
 import moments_daily
+
+PHOTO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aVFoAAAAASUVORK5CYII="
 
 
 class MomentsTest(TestCase):
@@ -67,10 +71,76 @@ class MomentsTest(TestCase):
                                        "posts": [{"id": "2", "published": "today", "text": "公园"}]})
         messages = [{"role": "user", "content": "刚才朋友圈那个\n\n〔当前北京时间〕11:00"}]
         account = {"authenticated": True, "ownUsername": "assistant"}
-        with (patch.object(moments_daily, "wx", return_value=account) as wx,
+        def native(path):
+            if path:
+                raise OSError("temporary network error")
+            return account
+        with (patch.object(moments_daily, "wx", side_effect=native) as wx,
               patch.object(moments_daily.providers, "chat", side_effect=["普通回复", moments_daily.LOOKUP, "是公园"]) as chat):
-            self.assertEqual("普通回复", moments_daily.chat({}, "friend", messages, vision=False))
+            settings = {"moments_mode": "auto"}
+            self.assertEqual("普通回复", moments_daily.chat(settings, "friend", messages, vision=False))
             wx.assert_not_called()
-            self.assertEqual("是公园", moments_daily.chat({}, "friend", messages, vision=False))
+            self.assertEqual("是公园", moments_daily.chat(settings, "friend", messages, vision=False))
             self.assertNotIn("公园", chat.call_args_list[1].args[1][-1]["content"])
             self.assertIn("公园", chat.call_args_list[2].args[1][-1]["content"])
+            self.assertIn("上次读取", chat.call_args_list[2].args[1][-1]["content"])
+
+    def test_only_latest_bound_photo_is_used_and_follow_up_expires(self):
+        with st.database() as db:
+            st.put(db, "profile", {"moments_mode":"read", "moments_photos":True,
+                                   "vision_service":"test", "vision_model":"test"})
+            settings = st.profile(db)
+            db.execute("INSERT INTO turns(id,peer,scope,status) VALUES ('read','friend','direct','accepted')")
+        account = {"authenticated":True, "ownUsername":"assistant"}
+        newest = self.post("3", -15)
+        newest["text"] = "今日配图"
+        newest["media"] = [{"mediaType":2, "previewDataUrl":PHOTO},
+                           {"mediaType":2, "previewDataUrl":"https://example.invalid/opaque"},
+                           {"mediaType":6, "previewDataUrl":PHOTO}]
+        paths = []
+        def native(path):
+            if not path:
+                return account
+            paths.append(path)
+            return {"source":"wechat","items":[self.post("4",-5,"other"), self.post("2",-50),newest]}
+        message = "我刚发的朋友圈图片拍了啥"
+        self.assertTrue(moments_daily.requested([message]))
+        self.assertFalse(moments_daily.requested(["刚才那张", "你看这个\n〔引用〕\n"+message]))
+        prompt = conversation_prompt.build({}, "test", [], message)
+        with (patch.object(moments_daily, "wx", side_effect=native),
+              patch.object(moments_daily.providers, "chat", return_value="看到了\n"+moments_daily.PHOTO_NOTE+"红色杯子") as chat):
+            lookup = {}
+            for _ in range(2):
+                self.assertEqual("看到了", moments_daily.chat(settings, "friend", prompt, vision=False,
+                                 turn="read", message_at=self.now, explicit=True, lookup=lookup))
+            self.assertEqual(1, len(paths))
+            self.assertTrue(paths[0].endswith("latestPhotos=true"))
+            self.assertTrue(chat.call_args.kwargs["vision"])
+            content = chat.call_args.args[1][-1]["content"]
+            self.assertEqual([PHOTO], [part["image_url"]["url"] for part in content if part["type"]=="image_url"])
+            self.assertTrue(content[-1]["text"].startswith(conversation_prompt.CLOCK_HEADER))
+            with st.database() as db:
+                self.assertNotIn("base64", repr(st.get(db,"moments_context")))
+                db.execute("INSERT INTO turns(id,peer,scope,status) VALUES ('room','friend','group','accepted')")
+            self.assertIsNone(moments_daily.recent_context("friend","room"))
+            for index in range(6):
+                turn = f"turn-{index}"
+                with st.database() as db:
+                    db.execute("INSERT INTO turns(id,peer,scope,status) VALUES (?,'friend','direct','accepted')",(turn,))
+                note = moments_daily.recent_context("friend",turn)
+                if index < 5:
+                    self.assertIn("红色杯子",note)
+                else:
+                    self.assertIsNone(note)
+            self.assertEqual(1,len(paths))
+
+    def test_photo_scope_denied_falls_back_to_text(self):
+        def native(path):
+            if path.endswith("latestPhotos=true"):
+                raise HTTPError(path, 403, "media scope required", None, None)
+            return {"source":"wechat","items":[self.post("1",-3)]}
+        with patch.object(moments_daily, "wx", side_effect=native) as wx:
+            posts, photos = moments_daily.fetch("friend", self.now, photos=True)
+        self.assertEqual(1,len(posts))
+        self.assertEqual([],photos)
+        self.assertEqual(2,wx.call_count)

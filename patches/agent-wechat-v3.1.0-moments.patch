@@ -11,10 +11,10 @@ index 0aec484116734dccead16e25aede4be1c0b5eb11..7782e02ed4999eb6f5f4a08385b914cb
  fn wechat_profile::ProfileReader::cached_image | fn(&self, id: &wechat_profile::model::SourceMessageId, quality: wechat_profile::model::ImageQuality) -> wechat_profile::Result<wechat_profile::model::CachedImage> | Resolve one exact local message through its advertised original hash and hardlink namespace. Ambiguous groups are rejected. Standard/Thumbnail require the exact resource basename/type/status/encoded-size join. A suffix alone is not a quality proof; Original also requires the XML content MD5.
  fn wechat_profile::ProfileReader::cached_voice | fn(&self, database: &str, chat: &str, local_id: &str, server_id: core::option::Option<&str>) -> wechat_profile::Result<wechat_profile::model::CachedBytes> | Read one exact cached voice record. The supplied media-shard namespace is explicit; its Name2Id is not interchangeable with the message shard.
 diff --git a/interfaces/http/openapi.json b/interfaces/http/openapi.json
-index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..de585cc2798724b1af875ecb4cb5db599562e560 100644
+index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..044eeef0819898ac2af61d9c798fff511ecebf5f 100644
 --- a/interfaces/http/openapi.json
 +++ b/interfaces/http/openapi.json
-@@ -891,6 +891,169 @@
+@@ -891,6 +891,183 @@
          ],
          "type": "object"
        },
@@ -67,6 +67,13 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..de585cc2798724b1af875ecb4cb5db59
 +            "minimum": 0,
 +            "type": [
 +              "integer",
++              "null"
++            ]
++          },
++          "previewDataUrl": {
++            "description": "Preview bytes for the latest image post, supplied only on an explicit media request.",
++            "type": [
++              "string",
 +              "null"
 +            ]
 +          }
@@ -169,6 +176,13 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..de585cc2798724b1af875ecb4cb5db59
 +              "null"
 +            ]
 +          },
++          "latestPhotos": {
++            "description": "Include up to three image previews from the newest post in a live read. Requires media scope.",
++            "type": [
++              "boolean",
++              "null"
++            ]
++          },
 +          "limit": {
 +            "description": "Maximum number of results (or cache rows inspected), from 1 to 20. Defaults to 10.",
 +            "format": "uint",
@@ -184,7 +198,7 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..de585cc2798724b1af875ecb4cb5db59
        "ContactMutationKeyQuery": {
          "additionalProperties": false,
          "description": "Original key for inspecting a contact mutation.",
-@@ -1838,6 +2001,65 @@
+@@ -1838,6 +2015,65 @@
            }
          ]
        },
@@ -250,7 +264,7 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..de585cc2798724b1af875ecb4cb5db59
        "MoveCustomStickerRequest": {
          "additionalProperties": false,
          "description": "Move one Saved sticker using a collection revision precondition.",
-@@ -6909,6 +7131,159 @@
+@@ -6909,6 +7145,159 @@
          ]
        }
      },
@@ -411,20 +425,21 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..de585cc2798724b1af875ecb4cb5db59
        "post": {
          "operationId": "refreshContact",
 diff --git a/interfaces/http/routes.txt b/interfaces/http/routes.txt
-index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..90d6414c46b4c892702ca83b9348a5526d207417 100644
+index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..15aa91d5097de263f336a90c4e357256bfef0cd0 100644
 --- a/interfaces/http/routes.txt
 +++ b/interfaces/http/routes.txt
-@@ -15,6 +15,9 @@ request CallTicketRequest.callId | string, nullable | Required when `socket` is
+@@ -15,6 +15,10 @@ request CallTicketRequest.callId | string, nullable | Required when `socket` is
  request CallTicketRequest.socket | string, required, values control|media | Which calls WebSocket this ticket authorizes.
  request ContactLookupRequest | object, rejects unknown fields | Request to look up one or two contacts live on WeChat.
  request ContactLookupRequest.ids | array of string, required | One or two distinct contact IDs to look up.
 +request ContactMomentsQuery | object, rejects unknown fields | Options for reading one friend's Moments.
 +request ContactMomentsQuery.fresh | boolean, nullable | Fetch a recent timeline window through the online account when true.
++request ContactMomentsQuery.latestPhotos | boolean, nullable | Include up to three image previews from the newest post in a live read. Requires media scope.
 +request ContactMomentsQuery.limit | integer, nullable, min 0, format uint | Maximum number of results (or cache rows inspected), from 1 to 20. Defaults to 10.
  request ContactMutationKeyQuery | object, rejects unknown fields | Original key for inspecting a contact mutation.
  request ContactMutationKeyQuery.key | string, required | Original submitted idempotency key.
  request ContentQuery | object, rejects unknown fields | Options for fetching media bytes.
-@@ -55,6 +58,9 @@ request MediaTransferRequest | object, rejects unknown fields | Request to downl
+@@ -55,6 +59,9 @@ request MediaTransferRequest | object, rejects unknown fields | Request to downl
  request MediaTransferRequest.assetId | string, nullable | ID of the specific attachment to download. When null, the daemon picks the attachment that matches `quality`.
  request MediaTransferRequest.messageId | string, required | ID of the message to download from. It must match the message ID in the URL.
  request MediaTransferRequest.quality | string, values best|thumbnail|standard|original|normal|encoded, default best | Which copy to download. The default is `best`.
@@ -434,7 +449,7 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..90d6414c46b4c892702ca83b9348a552
  request MoveCustomStickerRequest | object, rejects unknown fields | Move one Saved sticker using a collection revision precondition.
  request MoveCustomStickerRequest.position | object, required, rejects unknown fields | Requested relative placement.
  request MoveCustomStickerRequest.position.afterId | string, nullable | Place immediately after this identity; null places the item first.
-@@ -266,6 +272,31 @@ response CallTicketResponse.expiresAt | integer, required, format int64 | Unix t
+@@ -266,6 +273,33 @@ response CallTicketResponse.expiresAt | integer, required, format int64 | Unix t
  response CallTicketResponse.expiresInSeconds | integer, required, min 0, format uint32 | Ticket lifetime in seconds from issuance.
  response CallTicketResponse.socket | string, required, values control|media | Which calls WebSocket this ticket authorizes.
  response CallTicketResponse.ticket | string, required | Opaque single-use ticket to pass as `?ticket=` on the matching WebSocket URL. Do not log it.
@@ -450,6 +465,7 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..90d6414c46b4c892702ca83b9348a552
 +response ContactMomentsPage[profileCache].items[].media[] | object | Media metadata supplied with a Moments post, in display order.
 +response ContactMomentsPage[profileCache].items[].media[].id | string, required | Opaque media identifier from the individual attachment.
 +response ContactMomentsPage[profileCache].items[].media[].mediaType | integer, required, nullable, min 0, format uint32 | WeChat's media type when present.
++response ContactMomentsPage[profileCache].items[].media[].previewDataUrl | string, nullable | Preview bytes for the latest image post, supplied only on an explicit media request.
 +response ContactMomentsPage[profileCache].items[].text | string, required | The author's caption, empty for a media-only post.
 +response ContactMomentsPage[profileCache].unreadableCount | integer, required, min 0, format uint, when source profileCache | Rows in this window with missing, unsupported or inconsistent descriptions.
 +response ContactMomentsPage[wechat].items | array of object, required, when source wechat | Identified posts from the requested author in the first matching page.
@@ -461,12 +477,13 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..90d6414c46b4c892702ca83b9348a552
 +response ContactMomentsPage[wechat].items[].media[] | object | Media metadata supplied with a Moments post, in display order.
 +response ContactMomentsPage[wechat].items[].media[].id | string, required | Opaque media identifier from the individual attachment.
 +response ContactMomentsPage[wechat].items[].media[].mediaType | integer, required, nullable, min 0, format uint32 | WeChat's media type when present.
++response ContactMomentsPage[wechat].items[].media[].previewDataUrl | string, nullable | Preview bytes for the latest image post, supplied only on an explicit media request.
 +response ContactMomentsPage[wechat].items[].text | string, required | The author's caption, empty for a media-only post.
 +response ContactMomentsPage[wechat].unreadableCount | integer, required, min 0, format uint, when source wechat | Author-matched rows with missing or inconsistent post content.
  response CustomSticker | object | One saved custom sticker read from the official profile.
  response CustomSticker.caption | string, required, nullable | Optional official caption, not an editable local label.
  response CustomSticker.id | string, required | Official content identity.
-@@ -379,6 +410,9 @@ response MediaJob.state | string, required | Where the job stands: `queued`, `ru
+@@ -379,6 +413,9 @@ response MediaJob.state | string, required | Where the job stands: `queued`, `ru
  response MediaJob.threadId | string, required, nullable | ID of the chat a send goes to. Null for downloads.
  response MediaJob.totalBytes | integer, required, nullable, min 0, format uint64 | Total bytes to transfer, when known. Null otherwise.
  response MediaJob.updatedAt | string, required | When the job last changed, as an RFC 3339 time.
@@ -476,7 +493,7 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..90d6414c46b4c892702ca83b9348a552
  response NativeAccountRemoval | object | Result of removing an account.
  response NativeAccountRemoval.accountId | string, required | ID of the account that was removed.
  response NativeAccountRemoval.filesRetained | boolean, required | True when the account's local files were kept. They are always kept.
-@@ -1259,6 +1293,7 @@ route GET /v1/accounts/{a}/contact-requests | scope read, query NativeContactReq
+@@ -1259,6 +1296,7 @@ route GET /v1/accounts/{a}/contact-requests | scope read, query NativeContactReq
  route GET /v1/accounts/{a}/contact-requests/{id} | scope read, response NativeContactRequest, sdk response NativeContactRequest | Read a request conversation and its current version.
  route GET /v1/accounts/{a}/contacts | scope read, query PageQuery, response NativeContactPage, sdk response NativePage<NativeContact> | List contacts and their relationship privacy when available.
  route GET /v1/accounts/{a}/contacts/{id} | scope read, response NativeContact, sdk response NativeContact | Show one contact and its relationship privacy when available.
@@ -484,7 +501,7 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..90d6414c46b4c892702ca83b9348a552
  route GET /v1/accounts/{a}/custom-stickers | scope media, response CustomStickerList, sdk response CustomStickerList | Read ordered Saved membership from the official profile without a network refresh.
  route GET /v1/accounts/{a}/custom-stickers/{id} | scope media, response CustomSticker, sdk response CustomSticker | Read one Saved sticker by its stable identity.
  route GET /v1/accounts/{a}/event-log | scope read, query EventQuery, response untyped or sse NativeEvent, sdk response NativeEvent | Read events after a cursor as a JSON page. With Accept: text/event-stream it streams them instead.
-@@ -1314,6 +1349,7 @@ route POST /v1/accounts/{a}/contact-requests | scope admin, idempotency key requ
+@@ -1314,6 +1352,7 @@ route POST /v1/accounts/{a}/contact-requests | scope admin, idempotency key requ
  route POST /v1/accounts/{a}/contact-requests/{id}/accept | scope admin, idempotency key required, request NativeContactRequestAccept, response NativeOperation, status 202, sdk response NativeOperation | Accept the exact inspected incoming request.
  route POST /v1/accounts/{a}/contact-sync | scope read, response untyped, status 202, sdk response NativeOperation | Start syncing the contact catalog from WeChat. Poll the returned operation.
  route POST /v1/accounts/{a}/contacts/lookup | scope read, request ContactLookupRequest, response untyped | Look up one or two contacts by ID live on WeChat, without saving the result.
@@ -493,7 +510,7 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..90d6414c46b4c892702ca83b9348a552
  route POST /v1/accounts/{a}/custom-stickers | scope send, idempotency key required, request AddCustomStickerRequest, response MediaJob, status 202, sdk request AddCustomStickerRequest, sdk response MediaJob | Save a prepared or received sticker asynchronously without sending a message.
  route POST /v1/accounts/{a}/disconnect | scope login, response untyped | Close the connection to WeChat but keep the saved login trust.
 diff --git a/packages/native-client-rust/crates/wechat-api/src/actions.rs b/packages/native-client-rust/crates/wechat-api/src/actions.rs
-index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..80c67dd90d81cb2685c0f168d1c6a9442950182e 100644
+index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..7c79cc99fff3aec30b6a116ccd747cdf52d1f7fc 100644
 --- a/packages/native-client-rust/crates/wechat-api/src/actions.rs
 +++ b/packages/native-client-rust/crates/wechat-api/src/actions.rs
 @@ -28,6 +28,14 @@ pub(super) fn routes() -> Router<App> {
@@ -511,7 +528,7 @@ index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..80c67dd90d81cb2685c0f168d1c6a944
          .api_route("/v1/accounts/{a}/groups/{id}", get(group))
          .api_route(
              "/v1/accounts/{a}/contacts/{id}/refresh",
-@@ -271,6 +279,44 @@ async fn contact(
+@@ -271,6 +279,60 @@ async fn contact(
  ) -> ApiResult<Json<Value>> {
      exact(app, c, a, id, "contacts").await
  }
@@ -520,15 +537,28 @@ index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..80c67dd90d81cb2685c0f168d1c6a944
 +    Extension(c): Extension<Claims>,
 +    Path((account, id)): Path<(String, String)>,
 +    Query(query): Query<contracts::ContactMomentsQuery>,
-+) -> ApiResult<Json<wechat_core::ContactMomentsPage>> {
++) -> ApiResult<impl IntoResponse> {
 +    c.require(Some(&account), "read")?;
 +    let limit = query.limit.unwrap_or(10);
 +    if !(1..=20).contains(&limit) {
 +        return Err(ApiError(StatusCode::BAD_REQUEST, "invalid_request"));
 +    }
++    let latest_photos = query.latest_photos.unwrap_or(false);
++    if latest_photos {
++        c.require(Some(&account), "media")?;
++        if query.fresh != Some(true) {
++            return Err(ApiError(StatusCode::BAD_REQUEST, "invalid_request"));
++        }
++    }
 +    if query.fresh == Some(true) {
-+        let page = app.core.live_friend_moments(&account, &id, limit).await?;
-+        return Ok(Json(page));
++        let page = app
++            .core
++            .live_friend_moments(&account, &id, limit, latest_photos)
++            .await?;
++        return Ok((
++            [(axum::http::header::CACHE_CONTROL, "private, no-store")],
++            Json(page),
++        ));
 +    }
 +    let page = app
 +        .core
@@ -536,7 +566,10 @@ index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..80c67dd90d81cb2685c0f168d1c6a944
 +            core.cached_friend_moments(&account, &id, limit)
 +        })
 +        .await?;
-+    Ok(Json(page))
++    Ok((
++        [(axum::http::header::CACHE_CONTROL, "private, no-store")],
++        Json(page),
++    ))
 +}
 +async fn moment_reaction(
 +    State(app): State<App>,
@@ -557,7 +590,7 @@ index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..80c67dd90d81cb2685c0f168d1c6a944
      State(app): State<App>,
      Extension(c): Extension<Claims>,
 diff --git a/packages/native-client-rust/crates/wechat-api/src/contracts.rs b/packages/native-client-rust/crates/wechat-api/src/contracts.rs
-index 31842239254b9cf80b7c9bb7d8f892a078b64c61..04b2272fa74a09dfb48c5687e88d9932cb82a828 100644
+index 31842239254b9cf80b7c9bb7d8f892a078b64c61..5e3ea6066b85df9e96bd6f4a474bfa8a54fd8f9b 100644
 --- a/packages/native-client-rust/crates/wechat-api/src/contracts.rs
 +++ b/packages/native-client-rust/crates/wechat-api/src/contracts.rs
 @@ -814,6 +814,12 @@ pub fn typescript() -> String {
@@ -573,7 +606,7 @@ index 31842239254b9cf80b7c9bb7d8f892a078b64c61..04b2272fa74a09dfb48c5687e88d9932
          NativeGroupNameRequest::decl(),
          NativeGroupMembersRequest::decl(),
          NativeGroupMyNameRequest::decl(),
-@@ -1281,6 +1287,17 @@ pub struct NativeContactRequestPage {
+@@ -1281,6 +1287,20 @@ pub struct NativeContactRequestPage {
      /// Event boundary of the retained list, for continuing the existing account event stream.
      pub as_of_event_cursor: String,
  }
@@ -586,6 +619,9 @@ index 31842239254b9cf80b7c9bb7d8f892a078b64c61..04b2272fa74a09dfb48c5687e88d9932
 +    /// Fetch a recent timeline window through the online account when true.
 +    #[ts(optional)]
 +    pub fresh: Option<bool>,
++    /// Include up to three image previews from the newest post in a live read. Requires media scope.
++    #[ts(optional)]
++    pub latest_photos: Option<bool>,
 +}
 +
  /// Request-list filters. Both directions are included when omitted.
@@ -680,7 +716,7 @@ index f3702e9749151be0cf59902551f7fb70bedd0572..049978eefd0258e8112dfe76666aab70
 @@ -112,6 +112,37 @@ fn contact_privacy_optional_fields_preserve_existing_idempotency_inputs() {
      );
  }
-
+ 
 +#[test]
 +fn cached_friend_moments_respect_the_current_relationship() {
 +    let (_temp, core) = super::super::groups::tests::fixture();
@@ -716,12 +752,12 @@ index f3702e9749151be0cf59902551f7fb70bedd0572..049978eefd0258e8112dfe76666aab70
  fn contact_details_and_pages_share_the_point_privacy_version() {
      let (_temp, core) = super::super::groups::tests::fixture();
 diff --git a/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs b/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs
-index a242dedba57bbeaf316bbff25aa93ead8bb8151a..5946b51aadb78c1caf1c28dd488193819080aee7 100644
+index a242dedba57bbeaf316bbff25aa93ead8bb8151a..1ba96d6a2a25df7d6a3cd4e3d1eb6a14ca7dd7ea 100644
 --- a/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs
 +++ b/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs
-@@ -232,6 +232,88 @@ fn ordinary_privacy_contact(contact: &wechat_profile::Contact, own: &str) -> Res
+@@ -232,6 +232,99 @@ fn ordinary_privacy_contact(contact: &wechat_profile::Contact, own: &str) -> Res
  }
-
+ 
  impl Core {
 +    /// Read one ordinary friend's retained Moments from this account's owned profile.
 +    /// The result reports its source and does not refresh the account's timeline.
@@ -744,6 +780,7 @@ index a242dedba57bbeaf316bbff25aa93ead8bb8151a..5946b51aadb78c1caf1c28dd48819381
 +        account: &str,
 +        username: &str,
 +        limit: usize,
++        latest_photos: bool,
 +    ) -> Result<crate::ContactMomentsPage> {
 +        ensure!((1..=20).contains(&limit), "invalid_request");
 +        let (fence, client, version) = {
@@ -779,6 +816,16 @@ index a242dedba57bbeaf316bbff25aa93ead8bb8151a..5946b51aadb78c1caf1c28dd48819381
 +                break;
 +            }
 +            cursor = next_cursor;
++        }
++        if latest_photos {
++            items.sort_by(|a, b| {
++                b.created_at
++                    .cmp(&a.created_at)
++                    .then_with(|| b.id.parse::<u64>().ok().cmp(&a.id.parse::<u64>().ok()))
++            });
++            if let Some(latest) = items.first_mut() {
++                crate::moments::attach_photo_previews(latest).await;
++            }
 +        }
 +        let _guard = self.lock_account(account).await?;
 +        self.session_state(account, &fence)?;
@@ -827,12 +874,13 @@ index ea319691b2c7c021fd3ee487e0d2120dbe2ed964..70bd7f38a2b23b5c58e22f1ce2438b8b
  pub use mention_send::{TextMentionPosition, TextMentions};
 diff --git a/packages/native-client-rust/crates/wechat-core/src/moments.rs b/packages/native-client-rust/crates/wechat-core/src/moments.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c4fd1caea81e3e41c2f30d717ea34433589cc52
+index 0000000000000000000000000000000000000000..db1d70e91a85e432d3a0996cad55e3ceed91b9f7
 --- /dev/null
 +++ b/packages/native-client-rust/crates/wechat-core/src/moments.rs
-@@ -0,0 +1,422 @@
+@@ -0,0 +1,513 @@
 +//! Display records from an account's retained or delivered friend Moments.
 +use anyhow::{ensure, Result};
++use base64::{engine::general_purpose::STANDARD, Engine};
 +use chrono::{DateTime, SecondsFormat};
 +use roxmltree::{Document, Node, ParsingOptions};
 +use serde::{Deserialize, Serialize};
@@ -848,6 +896,88 @@ index 0000000000000000000000000000000000000000..3c4fd1caea81e3e41c2f30d717ea3443
 +    pub id: String,
 +    /// WeChat's media type when present.
 +    pub media_type: Option<u32>,
++    /// Preview bytes for the latest image post, supplied only on an explicit media request.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    #[ts(optional)]
++    pub preview_data_url: Option<String>,
++    #[serde(skip)]
++    #[schemars(skip)]
++    #[ts(skip)]
++    photo_sources: Option<PhotoSources>,
++}
++
++struct PhotoSources([Option<PhotoVariant>; 2]);
++
++struct PhotoVariant {
++    url: String,
++    token: Option<String>,
++    index: Option<String>,
++    key: Option<u64>,
++}
++
++impl std::fmt::Debug for PhotoSources {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str("PhotoSources([redacted])")
++    }
++}
++
++pub(crate) async fn attach_photo_previews(item: &mut ContactMoment) {
++    let mut jobs = tokio::task::JoinSet::new();
++    for (index, media) in item
++        .media
++        .iter_mut()
++        .enumerate()
++        .filter(|(_, m)| m.media_type == Some(2))
++        .take(3)
++    {
++        if let Some(sources) = media.photo_sources.take() {
++            jobs.spawn_blocking(move || {
++                let preview = sources.0.into_iter().flatten().find_map(|source| {
++                    let bytes = wechat_protocol::media::fetch_moment_photo(
++                        &source.url,
++                        source.token.as_deref(),
++                        source.index.as_deref(),
++                        source.key,
++                    )
++                    .ok()?;
++                    let image = wechat_protocol::media::inspect_image(&bytes).ok()?;
++                    if !matches!(
++                        image.content_type.as_str(),
++                        "image/jpeg" | "image/png" | "image/webp"
++                    ) {
++                        return None;
++                    }
++                    Some(format!(
++                        "data:{};base64,{}",
++                        image.content_type,
++                        STANDARD.encode(bytes)
++                    ))
++                });
++                (index, preview)
++            });
++        }
++    }
++    let deadline = tokio::time::Instant::now() + Duration::from_secs(7);
++    while let Ok(Some(result)) = tokio::time::timeout_at(deadline, jobs.join_next()).await {
++        if let Ok((index, preview)) = result {
++            item.media[index].preview_data_url = preview;
++        }
++    }
++}
++
++fn photo_variant(media: Node<'_, '_>, name: &str) -> Option<PhotoVariant> {
++    let node = child(media, &[name])?;
++    let access_field = |name| {
++        node.attribute(name)
++            .map(str::to_owned)
++            .or_else(|| value(media, name))
++    };
++    Some(PhotoVariant {
++        url: value(media, name)?,
++        token: access_field("token"),
++        index: access_field("enc_idx").or_else(|| access_field("encIdx")),
++        key: access_field("key").and_then(|key| key.parse().ok()),
++    })
 +}
 +
 +/// One identified Moments post, excluding comments, local annotations and download credentials.
@@ -1116,9 +1246,14 @@ index 0000000000000000000000000000000000000000..3c4fd1caea81e3e41c2f30d717ea3443
 +            {
 +                return None;
 +            }
++            let media_type = value(node, "type").and_then(|value| value.parse().ok());
 +            media.push(ContactMomentMedia {
 +                id,
-+                media_type: value(node, "type").and_then(|value| value.parse().ok()),
++                media_type,
++                preview_data_url: None,
++                photo_sources: (media_type == Some(2)).then(|| {
++                    PhotoSources([photo_variant(node, "thumb"), photo_variant(node, "url")])
++                }),
 +            });
 +        }
 +    }
@@ -1214,7 +1349,10 @@ index 0000000000000000000000000000000000000000..3c4fd1caea81e3e41c2f30d717ea3443
 +        assert!(item.text.is_empty());
 +        assert_eq!(item.media[0].id, "a");
 +        assert_eq!(item.media[1].media_type, Some(6));
-+        assert!(!serde_json::to_string(&item).unwrap().contains("private"));
++        let wire = serde_json::to_string(&item).unwrap();
++        assert!(!wire.contains("private"));
++        assert!(!wire.contains("previewDataUrl"));
++        assert!(!format!("{:?}", item.media[0]).contains("private"));
 +    }
 +
 +    #[test]
@@ -1253,6 +1391,66 @@ index 0000000000000000000000000000000000000000..3c4fd1caea81e3e41c2f30d717ea3443
 +        assert_eq!(unreadable_count, 8);
 +    }
 +}
+diff --git a/packages/native-client-rust/crates/wechat-media/src/channels.rs b/packages/native-client-rust/crates/wechat-media/src/channels.rs
+index ba63606dc51785a240a9ce52ccebcacb18d2a980..6af28060dfb5c3e85ecf005f2b84f1c2bd68360a 100644
+--- a/packages/native-client-rust/crates/wechat-media/src/channels.rs
++++ b/packages/native-client-rust/crates/wechat-media/src/channels.rs
+@@ -71,6 +71,23 @@ fn mix(v: &mut [u64; 8]) {
+ /// The seed occupies the first result word; the remaining 255 words start at
+ /// zero. Result words are consumed in descending order and emitted big-endian.
+ pub fn channels_prefix_keystream(seed: u64) -> ChannelsPrefixStream {
++    let mut output = Box::new([0u8; CHANNELS_PREFIX_BYTES]);
++    isaac64(seed, output.len(), |at, bytes| {
++        output[at..at + bytes.len()].copy_from_slice(bytes);
++    });
++    ChannelsPrefixStream(output)
++}
++
++/// Decode the whole Moments image with the key supplied for that attachment.
++pub fn apply_moment_photo_keystream(data: &mut [u8], seed: u64) {
++    isaac64(seed, data.len(), |at, bytes| {
++        for (value, key) in data[at..at + bytes.len()].iter_mut().zip(bytes) {
++            *value ^= key;
++        }
++    });
++}
++
++fn isaac64(seed: u64, length: usize, mut write: impl FnMut(usize, &[u8])) {
+     let mut result = [0u64; WORDS];
+     result[0] = seed;
+     let mut memory = [0u64; WORDS];
+@@ -93,9 +110,8 @@ pub fn channels_prefix_keystream(seed: u64) -> ChannelsPrefixStream {
+         }
+     }
+     let (mut aa, mut bb, mut cc) = (0u64, 0u64, 0u64);
+-    let mut output = Box::new([0u8; CHANNELS_PREFIX_BYTES]);
+     let mut written = 0;
+-    while written < CHANNELS_PREFIX_BYTES {
++    while written < length {
+         cc = cc.wrapping_add(1);
+         bb = bb.wrapping_add(cc);
+         for i in 0..WORDS {
+@@ -115,16 +131,16 @@ pub fn channels_prefix_keystream(seed: u64) -> ChannelsPrefixStream {
+             result[i] = bb;
+         }
+         for word in result.iter().rev() {
+-            if written == CHANNELS_PREFIX_BYTES {
++            if written == length {
+                 break;
+             }
+-            output[written..written + 8].copy_from_slice(&word.to_be_bytes());
+-            written += 8;
++            let count = (length - written).min(8);
++            write(written, &word.to_be_bytes()[..count]);
++            written += count;
+         }
+     }
+     result.fill(0);
+     memory.fill(0);
+-    ChannelsPrefixStream(output)
+ }
+ 
+ /// XOR the part of `data` that overlaps the encrypted prefix.
 diff --git a/packages/native-client-rust/crates/wechat-profile/src/reader.rs b/packages/native-client-rust/crates/wechat-profile/src/reader.rs
 index 0045b35192bc21c8fa46860e2e26746d60c0a69e..9528fb7202a528390459067fdea398a8538050de 100644
 --- a/packages/native-client-rust/crates/wechat-profile/src/reader.rs
@@ -1260,7 +1458,7 @@ index 0045b35192bc21c8fa46860e2e26746d60c0a69e..9528fb7202a528390459067fdea398a8
 @@ -440,6 +440,62 @@ impl ProfileReader {
          contact(record)
      }
-
+ 
 +    /// Read retained Moments descriptions for one exact author in unsigned timeline-ID order.
 +    /// A missing store returns None. An empty vector means the table exists and this author has
 +    /// no rows in it. A null entry is an unreadable row in the requested window. These
@@ -1390,7 +1588,7 @@ index d3c3c686eaa77715fa252b0dd8d1614e40ce03cd..c8706a1d50b2360e6f195b6905914de4
 +++ b/packages/native-client-rust/crates/wechat-protocol/src/account_operations.rs
 @@ -3,6 +3,86 @@ use super::*;
  use crate::transport::{MaybeSend, MaybeSync};
-
+ 
  impl NativeClient {
 +    /// Fetch one exact post's reaction evidence for the current account.
 +    pub async fn moment_reactions(
@@ -1487,157 +1685,218 @@ index 22901cd4a5581f67a772a3259219e8a007c70803..10607b018adef775e2123b1e4575fbe9
  mod notice;
  pub mod openim;
  pub use openim::{OpenImContact, OpenImServiceError};
-diff --git a/packages/native-client-rust/crates/wechat-store/src/operations.rs b/packages/native-client-rust/crates/wechat-store/src/operations.rs
-index d513962e6f33bb8ea0e19c4642603736fefbb4d1..c550710b4ead68ebb310853931827774376ae78d 100644
---- a/packages/native-client-rust/crates/wechat-store/src/operations.rs
-+++ b/packages/native-client-rust/crates/wechat-store/src/operations.rs
-@@ -94,7 +94,14 @@ impl Store {
-             || scopes.iter().any(|s| {
-                 !matches!(
-                     s.as_str(),
--                    "read" | "media" | "send" | "read-state" | "login" | "admin" | "calls"
-+                    "read"
-+                        | "media"
-+                        | "send"
-+                        | "read-state"
-+                        | "login"
-+                        | "admin"
-+                        | "calls"
-+                        | "moments-react"
-                 )
-             })
-         {
-diff --git a/packages/shared/src/native-client.ts b/packages/shared/src/native-client.ts
-index dde40b9088b6523d07053b53dd50e1c037652806..10f2628a4dd44cb23eb168cffa2f930231a790b5 100644
---- a/packages/shared/src/native-client.ts
-+++ b/packages/shared/src/native-client.ts
-@@ -1,4 +1,5 @@
- import { NativeCallsClient } from "./native-calls.ts";
-+import type { ContactMomentsPage } from "./native.generated.js";
- import type { NativeCallWebSocketFactory, NativeCallsClientOptions } from "./native-calls.ts";
- export * from "./native-calls.ts";
-
-@@ -182,6 +183,11 @@ export class NativeWeChatClient {
-   groups(accountId: string, options?: string | NativeListOptions, signal?: AbortSignal): Promise<NativePage<NativeGroup>> { return this.request(`v1/accounts/${id(accountId)}/groups${listQuery(options)}`, { signal }); }
-   thread(accountId: string, threadId: string, signal?: AbortSignal): Promise<NativeThread> { return this.request(`v1/accounts/${id(accountId)}/threads/${id(threadId)}`, { signal }); }
-   contact(accountId: string, username: string, signal?: AbortSignal): Promise<NativeContact> { return this.request(`v1/accounts/${id(accountId)}/contacts/${id(username)}`, { signal }); }
-+  /** Read retained Moments for one friend, including whether the account has a cache. */
-+  contactMoments(accountId: string, username: string, limit?: number, signal?: AbortSignal): Promise<ContactMomentsPage> {
-+    const query = limit === undefined ? "" : `?limit=${encodeURIComponent(String(limit))}`;
-+    return this.request(`v1/accounts/${id(accountId)}/contacts/${id(username)}/moments${query}`, { signal });
-+  }
-   group(accountId: string, roomId: string, signal?: AbortSignal): Promise<NativeGroup> { return this.request(`v1/accounts/${id(accountId)}/groups/${id(roomId)}`, { signal }); }
-   groupMembers(accountId: string, roomId: string, options?: string | NativeListOptions, signal?: AbortSignal): Promise<NativePage<NativeGroupMember>> { return this.request(`v1/accounts/${id(accountId)}/groups/${id(roomId)}/members${listQuery(options)}`, { signal }); }
-   groupMember(accountId: string, roomId: string, username: string, signal?: AbortSignal): Promise<NativeGroupMemberLookup> { return this.request(`v1/accounts/${id(accountId)}/groups/${id(roomId)}/members/${id(username)}`, { signal }); }
-diff --git a/packages/shared/src/native.generated.ts b/packages/shared/src/native.generated.ts
-index 1db9dfbd50d62d295517a7e0f7319306db17e8ae..e1e59249085a84330f1a249bc8f199ff27fc13ab 100644
---- a/packages/shared/src/native.generated.ts
-+++ b/packages/shared/src/native.generated.ts
-@@ -1873,6 +1873,80 @@ limit: number | null,
-  * Exact continuation from the same query.
-  */
- cursor: string | null, };
-+export type ContactMomentsQuery = {
-+/**
-+ * Maximum number of results (or cache rows inspected), from 1 to 20. Defaults to 10.
-+ */
-+limit: number | null,
-+/**
-+ * Fetch a recent timeline window through the online account when true.
-+ */
-+fresh?: boolean, };
-+export type ContactMomentMedia = {
-+/**
-+ * Opaque media identifier from the individual attachment.
-+ */
-+id: string,
-+/**
-+ * WeChat's media type when present.
-+ */
-+mediaType: number | null, };
-+export type ContactMoment = {
-+/**
-+ * The full unsigned post ID in decimal form.
-+ */
-+id: string,
-+/**
-+ * WeChat username of the post's author.
-+ */
-+authorId: string,
-+/**
-+ * Publication time supplied by WeChat in RFC 3339 UTC.
-+ */
-+createdAt: string,
-+/**
-+ * The author's caption, empty for a media-only post.
-+ */
-+text: string,
-+/**
-+ * Attachments described in the post itself.
-+ */
-+media: Array<ContactMomentMedia>, };
-+export type ContactMomentsPage = { "source": "cacheUnavailable" } | { "source": "wechat",
-+/**
-+ * Identified posts from the requested author in the first matching page.
-+ */
-+items: Array<ContactMoment>,
-+/**
-+ * Successfully decoded timeline pages, at most two.
-+ */
-+pagesRead: number,
-+/**
-+ * Author-matched rows with missing or inconsistent post content.
-+ */
-+unreadableCount: number, } | { "source": "profileCache",
-+/**
-+ * Identified posts in unsigned timeline-ID order, newest IDs first.
-+ */
-+items: Array<ContactMoment>,
-+/**
-+ * Rows in this window with missing, unsupported or inconsistent descriptions.
-+ */
-+unreadableCount: number, };
-+export type MomentReactionRequest = { "kind": "like" } | { "kind": "comment",
-+/**
-+ * The exact text to write.
-+ */
-+text: string, };
-+export type MomentReactionReceipt = {
-+/**
-+ * `verified`, `already_liked`, `rejected`, or `needs_review`.
-+ */
-+state: string,
-+/**
-+ * New verified comment identifier, when a comment was written.
-+ */
-+commentId: string | null, };
- export type NativeGroupNameRequest = {
- /**
-  * The new group name. It must not be blank and can be up to 512 bytes.
-diff --git a/packages/shared/test/native-client.test.mjs b/packages/shared/test/native-client.test.mjs
-index 024dff437aecdcabd521a010f35843136603a0a8..edd141e0aa207b7ad79294abc1feb0b162fc7f69 100644
---- a/packages/shared/test/native-client.test.mjs
-+++ b/packages/shared/test/native-client.test.mjs
-@@ -6,6 +6,19 @@ import { tmpdir } from 'node:os';
- import { join } from 'node:path';
- import { NativeApiError, NativeWeChatClient, validateNativeBaseUrl, isNativeTombstone, NATIVE_MAX_SOURCE_BYTES, NATIVE_MAX_ORDINARY_SOURCE_BYTES, NATIVE_MAX_VIDEO_SOURCE_BYTES } from '../src/native-client.ts';
- const options = { baseUrl: 'http://127.0.0.1:6174', token: 'fixture-secret' };
-+test('friend Moments reads keep the account scope and preserve an absent cache', async () => {
-+  const controller = new AbortController();
-+  let requestSignal;
-+  const client = new NativeWeChatClient({ ...options, fetch: async (url, init) => {
-+    assert.equal(String(url), 'http://127.0.0.1:6174/v1/accounts/one/contacts/test%20friend/moments?limit=2');
-+    assert.equal(init.headers.get('Authorization'), 'Bearer fixture-secret');
-+    requestSignal = init.signal;
-+    return Response.json({ source: 'cacheUnavailable' });
-+  }});
-+  assert.deepEqual(await client.contactMoments('one', 'test friend', 2, controller.signal), { source: 'cacheUnavailable' });
-+  controller.abort();
-+  assert.equal(requestSignal.aborted, true);
-+});
- test('classification keeps conversation kind, unknown relationship and cached language labels separate', async () => {
-   const classification = { category: 'openim', namespace: 'openim', businessType: null, businessKind: null, openIm: { appId: 'app', wordingId: 'label', wordings: [{ languageId: 0, text: 'Example' }, { languageId: 1, text: '示例' }], applications: [] } };
-   const client = new NativeWeChatClient({ ...options, fetch: async url => {
+diff --git a/packages/native-client-rust/crates/wechat-protocol/src/link_thumbnail.rs b/packages/native-client-rust/crates/wechat-protocol/src/link_thumbnail.rs
+index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fcccdf7664 100644
+--- a/packages/native-client-rust/crates/wechat-protocol/src/link_thumbnail.rs
++++ b/packages/native-client-rust/crates/wechat-protocol/src/link_thumbnail.rs
+@@ -53,7 +53,81 @@ pub fn fetch_link_thumbnail(
+         "link_thumbnail_dns_failed",
+         "link_thumbnail_dns_not_public",
+     )?;
+-    fetch_at(url, address, progress)
++    fetch_at(
++        url,
++        address,
++        progress,
++        MAX_LINK_THUMBNAIL_BYTES,
++        Duration::from_secs(20),
++        None,
++    )
++}
++
++pub(super) fn is_moment_photo_host(host: &str) -> bool {
++    matches!(
++        host,
++        "mmsns.qpic.cn" | "shmmsns.qpic.cn" | "szmmsns.qpic.cn" | "mmsns.qlogo.cn"
++    )
++}
++
++fn moment_photo_url(value: &str) -> Result<url::Url> {
++    let mut url = validate_link_thumbnail_url(value)?;
++    ensure!(
++        url.host_str().is_some_and(is_moment_photo_host)
++            && (url.path().starts_with("/mmsns/") || url.path().starts_with("/sns/")),
++        "moment_photo_source_not_allowed"
++    );
++    // WeChat may advertise the host as HTTP. Use TLS to the same CDN path.
++    url.set_scheme("https")
++        .map_err(|_| anyhow::anyhow!("moment_photo_source_not_allowed"))?;
++    Ok(url)
++}
++
++/// Download the account's advertised Moments photo through the bounded image path.
++#[cfg(not(target_arch = "wasm32"))]
++pub fn fetch_moment_photo(
++    value: &str,
++    token: Option<&str>,
++    index: Option<&str>,
++    key: Option<u64>,
++) -> Result<Vec<u8>> {
++    let mut url = moment_photo_url(value)?;
++    if let Some(token) = token.filter(|token| !token.is_empty()) {
++        ensure!(
++            token.len() <= 512 && !token.chars().any(char::is_control),
++            "moment_photo_token_invalid"
++        );
++        let existing = url
++            .query_pairs()
++            .fold((false, false), |(token, index), (key, _)| {
++                (token || key == "token", index || key == "idx")
++            });
++        let mut query = url.query_pairs_mut();
++        if !existing.0 {
++            query.append_pair("token", token);
++        }
++        if !existing.1 {
++            query.append_pair(
++                "idx",
++                index
++                    .filter(|index| index.parse::<u32>().is_ok())
++                    .unwrap_or("1"),
++            );
++        }
++    }
++    let address = public_address(
++        &url,
++        "moment_photo_dns_failed",
++        "moment_photo_dns_not_public",
++    )?;
++    fetch_at(
++        url,
++        address,
++        |_, _| Ok(()),
++        1024 * 1024,
++        Duration::from_secs(3),
++        Some(key),
++    )
+ }
+ 
+ /// Asynchronously download one bounded link-card thumbnail from a validated
+@@ -151,21 +225,34 @@ fn fetch_at(
+     url: url::Url,
+     address: SocketAddr,
+     mut progress: impl FnMut(u64, Option<u64>) -> Result<()>,
++    max_bytes: usize,
++    timeout: Duration,
++    moment_key: Option<Option<u64>>,
+ ) -> Result<Vec<u8>> {
+     let host = url.host_str().unwrap().to_owned();
+     let client = reqwest::blocking::Client::builder()
+-        .timeout(Duration::from_secs(20))
+-        .connect_timeout(Duration::from_secs(5))
++        .timeout(timeout)
++        .connect_timeout(timeout.min(Duration::from_secs(5)))
+         .redirect(reqwest::redirect::Policy::none())
+         .no_proxy()
+         .resolve(&host, address)
+         .build()?;
+-    let mut response = client
+-        .get(url)
+-        .header("Accept-Encoding", "identity")
++    let mut request = client.get(url).header("Accept-Encoding", "identity");
++    if moment_key.is_some() {
++        request = request.header("User-Agent", "MicroMessenger Client");
++    }
++    let mut response = request
+         .send()
+         .map_err(|_| anyhow::anyhow!("link_thumbnail_fetch_failed"))?;
+-    ensure!(response.status() == 200, "link_thumbnail_fetch_failed");
++    if moment_key.is_some() {
++        ensure!(
++            response.status() == 200,
++            "moment_photo_http_{}",
++            response.status().as_u16()
++        );
++    } else {
++        ensure!(response.status() == 200, "link_thumbnail_fetch_failed");
++    }
+     ensure!(
+         response
+             .headers()
+@@ -176,7 +263,7 @@ fn fetch_at(
+     ensure!(
+         response
+             .content_length()
+-            .is_none_or(|n| n <= MAX_LINK_THUMBNAIL_BYTES as u64),
++            .is_none_or(|n| n <= max_bytes as u64),
+         "link_thumbnail_size_limit"
+     );
+     let total = response.content_length();
+@@ -190,17 +277,36 @@ fn fetch_at(
+         if n == 0 {
+             break;
+         }
+-        ensure!(
+-            bytes.len() + n <= MAX_LINK_THUMBNAIL_BYTES,
+-            "link_thumbnail_size_limit"
+-        );
++        ensure!(bytes.len() + n <= max_bytes, "link_thumbnail_size_limit");
+         bytes.extend_from_slice(&chunk[..n]);
+     }
+     ensure!(
+         !bytes.is_empty() && total.is_none_or(|n| n == bytes.len() as u64),
+         "media_integrity_failed"
+     );
+-    super::inspect_image(&bytes)?;
++    if let Some(key) = moment_key {
++        let encoding = response
++            .headers()
++            .get("x-enc")
++            .map(|header| {
++                header
++                    .to_str()
++                    .map_err(|_| anyhow::anyhow!("moment_photo_encryption_unsupported"))
++            })
++            .transpose()?
++            .unwrap_or("0");
++        match encoding {
++            "0" => {}
++            "1" => wechat_media::channels::apply_moment_photo_keystream(
++                &mut bytes,
++                key.ok_or_else(|| anyhow::anyhow!("moment_photo_key_missing"))?,
++            ),
++            _ => return Err(anyhow::anyhow!("moment_photo_encryption_unsupported")),
++        }
++        super::inspect_image(&bytes).map_err(|_| anyhow::anyhow!("moment_photo_image_invalid"))?;
++    } else {
++        super::inspect_image(&bytes)?;
++    }
+     Ok(bytes)
+ }
+ 
+@@ -208,6 +314,22 @@ fn fetch_at(
+ mod tests {
+     use super::*;
+     #[test]
++    fn moment_photos_are_restricted_to_the_wechat_cdn_over_tls() {
++        let url = moment_photo_url("http://mmsns.qpic.cn/mmsns/sample/150?token=opaque").unwrap();
++        assert_eq!(
++            url.as_str(),
++            "https://mmsns.qpic.cn/mmsns/sample/150?token=opaque"
++        );
++        for hostile in [
++            "https://example.invalid/mmsns/a",
++            "https://127.0.0.1/mmsns/a",
++            "https://mmsns.qpic.cn.evil.invalid/mmsns/a",
++            "https://mmsns.qpic.cn/other/a",
++        ] {
++            assert!(moment_photo_url(hostile).is_err());
++        }
++    }
++    #[test]
+     fn thumbnail_sources_are_public_http_without_credentials_or_redirect_targets() {
+         assert!(validate_link_thumbnail_url("https://example.invalid/preview.jpg?a=1&b=2").is_ok());
+         for value in [
+@@ -297,6 +419,9 @@ mod tests {
+                 .unwrap(),
+                 address,
+                 |_, _| Ok(()),
++                MAX_LINK_THUMBNAIL_BYTES,
++                Duration::from_secs(20),
++                None,
+             );
+             server.join().unwrap();
+             if let Some(code) = expected {
 diff --git a/packages/native-client-rust/crates/wechat-protocol/src/moments.rs b/packages/native-client-rust/crates/wechat-protocol/src/moments.rs
 new file mode 100644
 index 0000000000000000000000000000000000000000..af37e19de68f8aa1bcad21114ee5668602252ac6
@@ -1892,3 +2151,162 @@ index 0000000000000000000000000000000000000000..af37e19de68f8aa1bcad21114ee56686
 +        assert!(decode_page(&object(500, b"friend"), "friend", 0).is_err());
 +    }
 +}
+diff --git a/packages/native-client-rust/crates/wechat-store/src/operations.rs b/packages/native-client-rust/crates/wechat-store/src/operations.rs
+index d513962e6f33bb8ea0e19c4642603736fefbb4d1..c550710b4ead68ebb310853931827774376ae78d 100644
+--- a/packages/native-client-rust/crates/wechat-store/src/operations.rs
++++ b/packages/native-client-rust/crates/wechat-store/src/operations.rs
+@@ -94,7 +94,14 @@ impl Store {
+             || scopes.iter().any(|s| {
+                 !matches!(
+                     s.as_str(),
+-                    "read" | "media" | "send" | "read-state" | "login" | "admin" | "calls"
++                    "read"
++                        | "media"
++                        | "send"
++                        | "read-state"
++                        | "login"
++                        | "admin"
++                        | "calls"
++                        | "moments-react"
+                 )
+             })
+         {
+diff --git a/packages/shared/src/native-client.ts b/packages/shared/src/native-client.ts
+index dde40b9088b6523d07053b53dd50e1c037652806..10f2628a4dd44cb23eb168cffa2f930231a790b5 100644
+--- a/packages/shared/src/native-client.ts
++++ b/packages/shared/src/native-client.ts
+@@ -1,4 +1,5 @@
+ import { NativeCallsClient } from "./native-calls.ts";
++import type { ContactMomentsPage } from "./native.generated.js";
+ import type { NativeCallWebSocketFactory, NativeCallsClientOptions } from "./native-calls.ts";
+ export * from "./native-calls.ts";
+ 
+@@ -182,6 +183,11 @@ export class NativeWeChatClient {
+   groups(accountId: string, options?: string | NativeListOptions, signal?: AbortSignal): Promise<NativePage<NativeGroup>> { return this.request(`v1/accounts/${id(accountId)}/groups${listQuery(options)}`, { signal }); }
+   thread(accountId: string, threadId: string, signal?: AbortSignal): Promise<NativeThread> { return this.request(`v1/accounts/${id(accountId)}/threads/${id(threadId)}`, { signal }); }
+   contact(accountId: string, username: string, signal?: AbortSignal): Promise<NativeContact> { return this.request(`v1/accounts/${id(accountId)}/contacts/${id(username)}`, { signal }); }
++  /** Read retained Moments for one friend, including whether the account has a cache. */
++  contactMoments(accountId: string, username: string, limit?: number, signal?: AbortSignal): Promise<ContactMomentsPage> {
++    const query = limit === undefined ? "" : `?limit=${encodeURIComponent(String(limit))}`;
++    return this.request(`v1/accounts/${id(accountId)}/contacts/${id(username)}/moments${query}`, { signal });
++  }
+   group(accountId: string, roomId: string, signal?: AbortSignal): Promise<NativeGroup> { return this.request(`v1/accounts/${id(accountId)}/groups/${id(roomId)}`, { signal }); }
+   groupMembers(accountId: string, roomId: string, options?: string | NativeListOptions, signal?: AbortSignal): Promise<NativePage<NativeGroupMember>> { return this.request(`v1/accounts/${id(accountId)}/groups/${id(roomId)}/members${listQuery(options)}`, { signal }); }
+   groupMember(accountId: string, roomId: string, username: string, signal?: AbortSignal): Promise<NativeGroupMemberLookup> { return this.request(`v1/accounts/${id(accountId)}/groups/${id(roomId)}/members/${id(username)}`, { signal }); }
+diff --git a/packages/shared/src/native.generated.ts b/packages/shared/src/native.generated.ts
+index 1db9dfbd50d62d295517a7e0f7319306db17e8ae..8783ab6a7c893c4a795c3e82f9acbe3fbcd3afa5 100644
+--- a/packages/shared/src/native.generated.ts
++++ b/packages/shared/src/native.generated.ts
+@@ -1873,6 +1873,88 @@ limit: number | null,
+  * Exact continuation from the same query.
+  */
+ cursor: string | null, };
++export type ContactMomentsQuery = {
++/**
++ * Maximum number of results (or cache rows inspected), from 1 to 20. Defaults to 10.
++ */
++limit: number | null,
++/**
++ * Fetch a recent timeline window through the online account when true.
++ */
++fresh?: boolean,
++/**
++ * Include up to three image previews from the newest post in a live read. Requires media scope.
++ */
++latestPhotos?: boolean, };
++export type ContactMomentMedia = {
++/**
++ * Opaque media identifier from the individual attachment.
++ */
++id: string,
++/**
++ * WeChat's media type when present.
++ */
++mediaType: number | null,
++/**
++ * Preview bytes for the latest image post, supplied only on an explicit media request.
++ */
++previewDataUrl?: string, };
++export type ContactMoment = {
++/**
++ * The full unsigned post ID in decimal form.
++ */
++id: string,
++/**
++ * WeChat username of the post's author.
++ */
++authorId: string,
++/**
++ * Publication time supplied by WeChat in RFC 3339 UTC.
++ */
++createdAt: string,
++/**
++ * The author's caption, empty for a media-only post.
++ */
++text: string,
++/**
++ * Attachments described in the post itself.
++ */
++media: Array<ContactMomentMedia>, };
++export type ContactMomentsPage = { "source": "cacheUnavailable" } | { "source": "wechat",
++/**
++ * Identified posts from the requested author in the first matching page.
++ */
++items: Array<ContactMoment>,
++/**
++ * Successfully decoded timeline pages, at most two.
++ */
++pagesRead: number,
++/**
++ * Author-matched rows with missing or inconsistent post content.
++ */
++unreadableCount: number, } | { "source": "profileCache",
++/**
++ * Identified posts in unsigned timeline-ID order, newest IDs first.
++ */
++items: Array<ContactMoment>,
++/**
++ * Rows in this window with missing, unsupported or inconsistent descriptions.
++ */
++unreadableCount: number, };
++export type MomentReactionRequest = { "kind": "like" } | { "kind": "comment",
++/**
++ * The exact text to write.
++ */
++text: string, };
++export type MomentReactionReceipt = {
++/**
++ * `verified`, `already_liked`, `rejected`, or `needs_review`.
++ */
++state: string,
++/**
++ * New verified comment identifier, when a comment was written.
++ */
++commentId: string | null, };
+ export type NativeGroupNameRequest = {
+ /**
+  * The new group name. It must not be blank and can be up to 512 bytes.
+diff --git a/packages/shared/test/native-client.test.mjs b/packages/shared/test/native-client.test.mjs
+index 024dff437aecdcabd521a010f35843136603a0a8..edd141e0aa207b7ad79294abc1feb0b162fc7f69 100644
+--- a/packages/shared/test/native-client.test.mjs
++++ b/packages/shared/test/native-client.test.mjs
+@@ -6,6 +6,19 @@ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { NativeApiError, NativeWeChatClient, validateNativeBaseUrl, isNativeTombstone, NATIVE_MAX_SOURCE_BYTES, NATIVE_MAX_ORDINARY_SOURCE_BYTES, NATIVE_MAX_VIDEO_SOURCE_BYTES } from '../src/native-client.ts';
+ const options = { baseUrl: 'http://127.0.0.1:6174', token: 'fixture-secret' };
++test('friend Moments reads keep the account scope and preserve an absent cache', async () => {
++  const controller = new AbortController();
++  let requestSignal;
++  const client = new NativeWeChatClient({ ...options, fetch: async (url, init) => {
++    assert.equal(String(url), 'http://127.0.0.1:6174/v1/accounts/one/contacts/test%20friend/moments?limit=2');
++    assert.equal(init.headers.get('Authorization'), 'Bearer fixture-secret');
++    requestSignal = init.signal;
++    return Response.json({ source: 'cacheUnavailable' });
++  }});
++  assert.deepEqual(await client.contactMoments('one', 'test friend', 2, controller.signal), { source: 'cacheUnavailable' });
++  controller.abort();
++  assert.equal(requestSignal.aborted, true);
++});
+ test('classification keeps conversation kind, unknown relationship and cached language labels separate', async () => {
+   const classification = { category: 'openim', namespace: 'openim', businessType: null, businessKind: null, openIm: { appId: 'app', wordingId: 'label', wordings: [{ languageId: 0, text: 'Example' }, { languageId: 1, text: '示例' }], applications: [] } };
+   const client = new NativeWeChatClient({ ...options, fetch: async url => {

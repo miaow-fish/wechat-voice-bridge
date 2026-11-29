@@ -170,6 +170,8 @@ def save_profile(data):
         st.put(db,"profile",cfg)
         if previous["moments_mode"] != cfg["moments_mode"]:
             st.put(db, "moments_enabled_at", time.time())
+        if previous["moments_mode"] != cfg["moments_mode"] or previous["moments_photos"] != cfg["moments_photos"]:
+            db.execute("DELETE FROM config WHERE k='moments_context'")
         if previous["wake_timers"] and not cfg["wake_timers"]:
             db.execute("UPDATE wake_timers SET status='cancelled' WHERE status IN ('pending','ready')")
     return {"message": "设置已保存，下一轮生效"}

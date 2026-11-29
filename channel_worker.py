@@ -610,10 +610,7 @@ def process(turn):
         deliver_plan(ident,peer,settings)
         return
     answer, kind, job_id = turn["answer"],turn["kind"],turn["send_id"]
-    moments_enabled = not group and settings.get("moments_mode","off") != "off"
-    moments_worker = None
-    if moments_enabled and rows and not answer:
-        moments_worker = moments_daily.launch(peer, max(row["stamp"] for row in rows))
+    moments_enabled = turn["scope"] == "direct" and settings.get("moments_mode","off") != "off"
     voice_wire = turn["wire"] if kind == "voice" else None
     chosen = None
     if not answer:
@@ -627,6 +624,11 @@ def process(turn):
             return
         update(ident,phase="read")
         parts, lines, sources = input_parts(rows,settings,bound_key=bound_key)
+        message_at = max((row["stamp"] for row in rows), default=0)
+        explicit_moments = moments_enabled and moments_daily.requested(lines)
+        moments_worker = (moments_daily.launch(peer, message_at)
+                          if moments_enabled and rows and (not explicit_moments or settings["moments_mode"] == "auto")
+                          else None)
         # In a group “send a voice note” may have been addressed to another member.
         # Only the assistant's own decision can trigger a group send.
         kind, literal = ("text", "") if group else mode_for(lines)
@@ -649,10 +651,16 @@ def process(turn):
             ensure_group_open(peer,ident)
             memory = serein_memory.recall(ident,peer,lines) if turn["scope"]=="direct" else None
             messages=reply_messages(settings,peer,ident,parts,sources,group=group,bound_key=bound_key,memory=memory)
+            moment_context = moments_daily.recent_context(peer, ident) if moments_enabled and not explicit_moments else None
+            if moment_context:
+                messages = conversation_prompt.with_chat_note(messages, moment_context)
+            moments_lookup = {}
 
             def ask(request):
                 if moments_enabled:
-                    return moments_daily.chat(settings,peer,request,vision=vision,worker=moments_worker)
+                    return moments_daily.chat(settings,peer,request,vision=vision,worker=moments_worker,
+                                              turn=ident,message_at=message_at,explicit=explicit_moments,
+                                              recent=bool(moment_context),lookup=moments_lookup)
                 return providers.chat(settings,request,vision=vision)
 
             def draft(note=None):

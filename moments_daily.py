@@ -1,26 +1,45 @@
 """A single visit prompted by today's first real message from the bound friend."""
+from base64 import b64decode
 from datetime import datetime
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 from threading import Thread
 import time
+from urllib.error import HTTPError
 
 import channel_state as st
 from conversation_prompt import BEIJING, with_chat_note
 import providers
-from wechat_case import TOKEN, esc, wx
+from wechat_case import TOKEN, esc, image_type, wx
 
 
 LOOKUP = "〔查朋友圈〕"
+PHOTO_NOTE = "〔朋友圈图记〕"
+CONTEXT_TURNS = 5
 TOOL_NOTE = (
     f"这轮若明确在聊对方发的朋友圈，想读近期动态时先只回 {LOOKUP}。"
-    "一般私聊直接回话，收到动态附注后直接回复。"
+    "一般私聊直接回话，已有相关图记或动态附注时直接接着聊。"
+)
+DIRECT_QUESTION = re.compile(
+    r"(?:记得|记不记得|看[到了过见]|查(?:一下|查)|看(?:一下|一眼|看))[^。！？\n]{0,12}"
+    r"(?:我(?:刚刚|刚才|刚|今天|最近)?发的|我的)(?:那条|最新(?:的)?)?朋友圈"
+    r"|(?:我(?:刚刚|刚才|刚|今天|最近)?发的|我的)(?:那条|最新(?:的)?)?朋友圈[^。！？\n]{0,12}"
+    r"(?:看到|看见|记得|写了什么|是什么|说了什么|发了什么|拍了什么|拍了啥|拍的啥)"
 )
 TOKEN_PATH = Path(os.environ.get("WECHAT_MOMENTS_TOKEN_FILE", str(TOKEN.with_name("moments.token"))))
 MODES = ("off", "read", "auto")
 
+
+def requested(lines):
+    return any(
+        DIRECT_QUESTION.search(line)
+        for raw in lines
+        if (line := raw.partition("\n〔引用〕")[0]).strip()
+        and not re.search(r"(?:别|不要|不用|不必|不想让你|不准)[^。！？\n]{0,5}(?:看|查|读)", line)
+    )
 
 def active(peer, owner, day, mode, since):
     with st.database() as db:
@@ -54,16 +73,19 @@ def decide(settings, post):
     return result["like"], comment.strip()
 
 
-def visit(peer, mode, day, since, started):
-    account = wx("")
-    owner = account.get("ownUsername")
-    if not account.get("authenticated") or not isinstance(owner, str) or not owner:
-        return
-    path = "/contacts/" + esc(peer) + "/moments"
-    page = wx(path + "?fresh=true&limit=10")
+def fetch(peer, started, *, photos=False):
+    path = "/contacts/" + esc(peer) + "/moments?fresh=true&limit=10"
+    try:
+        page = wx(path + ("&latestPhotos=true" if photos else ""))
+    except HTTPError as error:
+        if not photos or error.code not in (400, 403):
+            raise
+        error.close()
+        page = wx(path)
     if page.get("source") != "wechat":
-        return
+        raise ValueError("Moments did not return a live page")
     posts = []
+    media = {}
     for item in page["items"]:
         if item.get("authorId") != peer:
             continue
@@ -76,7 +98,41 @@ def visit(peer, mode, day, since, started):
             continue
         posts.append({"id": ident, "published": stamp.astimezone(BEIJING).isoformat(),
                       "text": item["text"][:1200], "attachments": len(item["media"])})
+        if photos:
+            media[ident] = item["media"]
     posts.sort(key=lambda post: (post["published"], int(post["id"])), reverse=True)
+    return posts, photo_parts(media.get(posts[0]["id"], [])) if photos and posts else []
+
+
+def photo_parts(attachments):
+    parts = []
+    for number, asset in enumerate(attachments, 1):
+        if len(parts) == 6:
+            break
+        url = asset.get("previewDataUrl")
+        if asset.get("mediaType") != 2 or not isinstance(url, str) or len(url) > 1_400_000:
+            continue
+        header, sep, encoded = url.partition(",")
+        if not sep or header not in ("data:image/jpeg;base64", "data:image/png;base64", "data:image/webp;base64"):
+            continue
+        try:
+            data = b64decode(encoded, validate=True)
+            if len(data) > 1024 * 1024 or header != "data:" + image_type(data) + ";base64":
+                continue
+        except (ValueError, TypeError):
+            continue
+        parts.extend(({"type":"text","text":f"〔最新可见朋友圈的第 {number} 张图片〕"},
+                      {"type":"image_url","image_url":{"url":url}}))
+    return parts
+
+
+def visit(peer, mode, day, since, started):
+    account = wx("")
+    owner = account.get("ownUsername")
+    if not account.get("authenticated") or not isinstance(owner, str) or not owner:
+        return
+    path = "/contacts/" + esc(peer) + "/moments"
+    posts, _ = fetch(peer, started)
     with st.database() as db:
         db.execute("BEGIN IMMEDIATE")
         state = st.get(db, "moments_daily", {})
@@ -151,32 +207,124 @@ def launch(peer, message_at):
     return worker
 
 
-def cached_note(peer):
+def fetch_for_chat(settings, peer, message_at, worker):
+    mode = settings["moments_mode"]
+    opt_in = settings.get("moments_photos", False)
+    photos_enabled = (opt_in and settings.get("vision_model")
+                      and settings.get("vision_service") not in ("", "off", None))
     with st.database() as db:
-        state = st.get(db, "moments_daily", {})
-        if st.get(db, "peer") != peer or st.profile(db)["moments_mode"] == "off" or state.get("peer") != peer:
-            return None
-        posts = state.get("posts", [])[:3]
-    if not posts:
-        return None
-    current = wx("")
-    if not current.get("authenticated") or current.get("ownUsername") != state.get("owner"):
-        return None
-    return ("微信朋友圈（绑定好友最近可见动态，仅引用其中和当前话题相关的内容）\n"
-            + json.dumps([{k:v for k,v in post.items() if k!="id"} for post in posts], ensure_ascii=False))
+        since = st.get(db, "moments_enabled_at", 0)
+        configured = st.profile(db)
+        if (mode == "off" or st.get(db, "peer") != peer or configured["moments_mode"] != mode
+                or configured["moments_photos"] != opt_in):
+            return [], [], "", since, False
+    account = wx("")
+    owner = account.get("ownUsername")
+    if not account.get("authenticated") or not owner:
+        return [], [], "", since, False
 
-
-def chat(settings, peer, messages, *, vision, worker=None):
-    result = providers.chat(settings, messages, vision=vision)
-    if result.strip() != LOOKUP:
-        return result.replace(LOOKUP, "").strip()
-    if worker:
-        worker.join(timeout=3)
+    fresh = False
     try:
-        note = cached_note(peer)
+        posts, photos = fetch(peer, time.time(), photos=bool(photos_enabled))
+        fresh = True
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print("WeChat Moments on-demand read:", type(error).__name__, flush=True)
+        if worker:
+            worker.join(timeout=3)
+        with st.database() as db:
+            state = st.get(db, "moments_daily", {})
+        posts = state.get("posts", []) if (state.get("peer"), state.get("owner")) == (peer, owner) else []
+        photos = []
+    current = wx("")
+    if not current.get("authenticated") or current.get("ownUsername") != owner:
+        return [], [], "", since, False
+    with st.database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        configured = st.profile(db)
+        if (st.get(db, "peer") != peer or configured["moments_mode"] != mode
+                or configured["moments_photos"] != opt_in or st.get(db, "moments_enabled_at", 0) != since):
+            return [], [], "", since, False
+        day = datetime.now(BEIJING).date()
+        if fresh and mode == "read" and message_at and datetime.fromtimestamp(message_at, BEIJING).date() == day:
+            state = st.get(db, "moments_daily", {})
+            if (state.get("peer"), state.get("owner")) != (peer, owner):
+                state = {}
+            st.put(db, "moments_daily", {**state, "peer":peer, "owner":owner, "day":day.isoformat(), "posts":posts})
+    return posts[:3], photos, owner, since, fresh
+
+
+def recent_context(peer, turn):
+    with st.database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        memo = st.get(db, "moments_context", {})
+        if (not memo or st.get(db, "peer") != peer or memo["peer"] != peer
+                or st.profile(db)["moments_mode"] == "off"):
+            return None
+        rows = db.execute("SELECT id, rowid FROM turns WHERE id IN (?,?) AND peer=? AND scope='direct'",
+                          (turn, memo["turn"], peer)).fetchall()
+        positions = {row["id"]: row["rowid"] for row in rows}
+        start, current = positions.get(memo["turn"]), positions.get(turn)
+        if start is None or current is None or current <= start:
+            return None
+        later = db.execute("""SELECT count(*) FROM turns WHERE peer=? AND scope='direct'
+                               AND status='accepted' AND rowid>? AND rowid<?""",
+                           (peer, start, current)).fetchone()[0]
+        if later >= CONTEXT_TURNS:
+            db.execute("DELETE FROM config WHERE k='moments_context'")
+            return None
+    try:
+        account = wx("")
     except (OSError, ValueError):
-        note = None
-    result = providers.chat(settings, with_chat_note(
-        messages, note or "这轮暂时没有已读取的朋友圈内容，只根据对话回应。"), vision=vision)
+        return None
+    if account.get("authenticated") and account.get("ownUsername") == memo["owner"]:
+        return ("最近读过的朋友圈。和本轮有关时可以接着聊。以下是参考资料。\n"
+                + json.dumps(memo["post"], ensure_ascii=False))
+    return None
+
+
+def chat(settings, peer, messages, *, vision, worker=None, turn=None,
+         message_at=0, explicit=False, recent=False, lookup=None):
+    if not explicit:
+        result = providers.chat(settings, messages, vision=vision)
+        if result.strip() != LOOKUP:
+            return result.replace(LOOKUP, "").strip()
+        if recent:
+            result = providers.chat(settings, with_chat_note(
+                messages, "这轮已有最近读取的朋友圈资料，直接根据已有资料回应。"), vision=vision)
+            return result.replace(LOOKUP, "").strip() or "这轮暂时没有更多能确认的内容。"
+    if lookup is None:
+        lookup = {}
+    if "page" not in lookup:
+        try:
+            lookup["page"] = fetch_for_chat(settings, peer, message_at, worker)
+        except (OSError, ValueError, KeyError, TypeError):
+            lookup["page"] = [], [], "", 0, False
+    posts, photos, owner, since, fresh = lookup["page"]
+    supplied = [{key:value for key,value in post.items() if key != "id"} for post in posts]
+    if supplied:
+        source = "微信本次返回的朋友圈" if fresh else "上次读取的朋友圈缓存"
+        pictures = "本轮附有最新可见一条的预览图。" if photos else "本轮没有取得朋友圈画面。"
+        note = (source + "，内容仅作引用。结合发布时间判断是不是对方刚发的。"
+                + pictures + "\n" + json.dumps(supplied, ensure_ascii=False))
+        if photos and turn:
+            note += (f"\n正常回应后另起一行 {PHOTO_NOTE}。再用 120 字以内记下图片里实际可见的主体和细节，供后续接话。")
+    else:
+        note = ("本次没有读到这位好友的可见动态。" if fresh
+                else "这轮暂时没有读到可核实的朋友圈内容。")
+    response = providers.chat(settings, with_chat_note(messages, note, attachments=photos),
+                              vision=vision or bool(photos))
+    result, _, summary = response.partition(PHOTO_NOTE)
     result = result.replace(LOOKUP, "").strip()
+    if supplied and turn and owner:
+        post = supplied[0]
+        summary = " ".join(summary.split())[:140]
+        if photos and summary:
+            post["画面要点"] = summary
+        with st.database() as db:
+            db.execute("BEGIN IMMEDIATE")
+            configured = st.profile(db)
+            if (st.get(db, "peer") == peer and configured["moments_mode"] == settings["moments_mode"]
+                    and configured["moments_photos"] == settings.get("moments_photos", False)
+                    and st.get(db, "moments_enabled_at", 0) == since):
+                st.put(db, "moments_context", {"peer":peer, "owner":owner, "turn":turn, "post":post})
     return result or "这轮还没看到能确认的朋友圈内容。"
