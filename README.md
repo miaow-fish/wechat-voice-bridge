@@ -2,6 +2,8 @@
 
 在自己的 Linux VPS 上，把一个普通微信号接到聊天模型。助手号扫码一次，可以同时和绑定的好友私聊、在指定的微信群里参与聊天，收发文字、语音条和表情包。好友私聊还支持双向微信语音电话。微信连接使用 [Agent WeChat 3.1.0](https://github.com/thisnick/agent-wechat/tree/v3.1.0)。
 
+可选的朋友圈扩展复用这份微信登录。可按需读取已绑定好友对助手号可见的近期动态，也可以指定一条动态手动点赞或评论。[朋友圈安装和用法](docs/moments.md)
+
 ## 私聊和群聊怎么工作
 
 工作台把好友发来的内容连同最近的对话交给聊天模型，再通过微信发回回复。语音条先转成文字，回复需要朗读时交给语音合成服务。图片可以选识图模型，表情包从助手号已添加的整包和收藏中选。
@@ -73,4 +75,4 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:28227:127.0.0.1:28222 user@your-
 
 微信登录、API 凭据、聊天记录和表情缓存在部署者的 VPS 上。可选的 [Serein 连接器](docs/serein.md) 可以把绑定私聊的原话归档到自己的记忆库，并在私聊时召回相关往事。聊天内容会发给你选的模型服务。启用云端识图、听写或语音合成时，对应服务会收到待识别的图片、待转写的音频或待朗读的文字。管理页和账号接口默认仅监听 VPS 的回环地址。
 
-本项目使用 [MIT 许可证](LICENSE)。微信账号连接与通话媒体由上游提供。其原生程序从上游发行页下载，附带组件依各自的许可使用。[Agent WeChat 发行页](https://github.com/thisnick/agent-wechat/releases/tag/v3.1.0) · [上游许可证](https://github.com/thisnick/agent-wechat/blob/v3.1.0/LICENSE)
+本项目使用 [MIT 许可证](LICENSE)。微信账号连接与通话媒体由上游提供。默认原生程序从上游发行页下载，附带组件依各自的许可使用。[Agent WeChat 发行页](https://github.com/thisnick/agent-wechat/releases/tag/v3.1.0) · [上游许可证](https://github.com/thisnick/agent-wechat/blob/v3.1.0/LICENSE)

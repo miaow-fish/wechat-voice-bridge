@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the verified upstream Linux client as a loopback-only systemd service.
+# Install a verified Linux client as a loopback-only systemd service.
 set -euo pipefail
 umask 077
 
@@ -10,6 +10,14 @@ unit_path=/etc/systemd/system/$unit
 version=3.1.0
 digest=36398c555b4c785f832f9124a1c713552396d7bccef52fa8a87c64bcdb2dad12
 url="https://github.com/thisnick/agent-wechat/releases/download/v$version/wx-v$version-linux-x64-gnu"
+
+if [[ ${AGENT_WECHAT_NATIVE_SHA256+x} ]]; then
+    if [[ -z ${AGENT_WECHAT_NATIVE_BINARY:-} || ! $AGENT_WECHAT_NATIVE_SHA256 =~ ^[a-f0-9]{64}$ ]]; then
+        echo "自定义 SHA-256 必须与本地微信程序路径一起提供。" >&2
+        exit 1
+    fi
+    digest=$AGENT_WECHAT_NATIVE_SHA256
+fi
 
 if [[ $(id -u) != 0 || $(uname -sm) != "Linux x86_64" ]]; then
     echo "请在 x86-64 Linux VPS 上用 sudo 运行此脚本。" >&2
