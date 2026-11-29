@@ -82,7 +82,7 @@ def init():
             CREATE TABLE IF NOT EXISTS wake_timers(
                 id TEXT PRIMARY KEY, peer TEXT NOT NULL, after_message INTEGER NOT NULL, due REAL NOT NULL,
                 reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', idle INTEGER NOT NULL DEFAULT 0,
-                reply TEXT NOT NULL DEFAULT '', send_id TEXT, sent REAL);
+                reply TEXT NOT NULL DEFAULT '', send_id TEXT, sent REAL, judged_after INTEGER);
             CREATE INDEX IF NOT EXISTS wake_timers_due ON wake_timers(status,due);
             UPDATE turns SET status='call_unknown',error='服务重启前已请求过拨号，未重复拨打'
                 WHERE status='call_requested';
@@ -98,6 +98,8 @@ def init():
             db.execute("ALTER TABLE group_inputs ADD COLUMN sender_key TEXT")
         if "quoted_self" not in {r["name"] for r in db.execute("PRAGMA table_info(group_inputs)")}:
             db.execute("ALTER TABLE group_inputs ADD COLUMN quoted_self INTEGER NOT NULL DEFAULT 0")
+        if "judged_after" not in {r["name"] for r in db.execute("PRAGMA table_info(wake_timers)")}:
+            db.execute("ALTER TABLE wake_timers ADD COLUMN judged_after INTEGER")
         db.execute("CREATE INDEX IF NOT EXISTS turns_pending ON turns(scope,peer,status)")
         db.execute("CREATE INDEX IF NOT EXISTS incoming_turn ON incoming(turn)")
 

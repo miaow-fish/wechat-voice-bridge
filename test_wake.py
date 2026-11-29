@@ -46,6 +46,12 @@ class WakeTest(unittest.TestCase):
         self.now += delta
         wake_action.step(lambda: self.now)
 
+    def talk(self, words, seconds=30):
+        self.now += seconds
+        with patch.object(providers,"chat",return_value="嗯"), patch.object(wake_action.time,"time",return_value=self.now):
+            self.channel.incoming(str(self.now),words,stamp=self.now)
+            channel_worker.process(self.channel.turns()[-1])
+
     def test_private_action_is_hidden_and_confirmed_delivery_becomes_history(self):
         turn, prompt = self.start("好\n[[wake:5]]")
         self.assertIn("[[wake:5]]", prompt[0]["content"])
@@ -73,7 +79,7 @@ class WakeTest(unittest.TestCase):
         self.assertEqual(st.recent_dialogue("peer")[-1], {"role":"assistant","content":"起了没"})
         self.assertEqual(st.recent_dialogue("other"), [])
 
-    def test_silent_wake_can_schedule_another_and_new_message_cancels_it(self):
+    def test_silent_wake_can_schedule_another_and_model_can_skip_it_after_chat(self):
         self.start("[[wake:5]]")
         self.assertEqual(self.channel.turns()[0]["status"], "silent")
         self.assertEqual(self.channel.deliveries, [])
@@ -81,12 +87,35 @@ class WakeTest(unittest.TestCase):
             self.tick(300)
         first, follow = self.rows()
         self.assertEqual((first["status"], follow["due"], follow["reason"]), ("silent", self.now+1800, "再问起床"))
-        self.channel.incoming("later", "我已经起来了", stamp=self.now+30)
-        with patch.object(providers,"chat") as chat:
-            self.tick(1800)
-            chat.assert_not_called()
-        self.assertEqual(self.rows()[-1]["status"], "cancelled")
-        self.assertEqual(self.channel.deliveries, [])
+        self.talk("我已经起来了")
+        with patch.object(providers,"chat",return_value='{"text":"","next_wake_minutes":null}') as chat:
+            self.tick(1770)
+        self.assertTrue(any("我已经起来了" in m["content"] for m in chat.call_args.args[1]))
+        self.assertEqual(next(r for r in self.rows() if r["id"]==follow["id"])["status"], "silent")
+        self.assertEqual([m[0]["text"] for m in self.channel.deliveries], ["嗯"])
+
+    def test_unrelated_chat_keeps_deliberate_reminder_and_rechecks_a_stale_draft(self):
+        self.start("好，五分钟后提醒你喝水\n[[wake:5]]")
+        self.talk("猫跑到桌上了",seconds=120)
+        with patch.object(providers,"chat",return_value='{"text":"该喝水了"}') as chat:
+            self.tick(180)
+        prompt=chat.call_args.args[1]
+        self.assertIn("五分钟后提醒你喝水",prompt[-1]["content"])
+        self.assertTrue(any("猫跑到桌上了" in m["content"] for m in prompt))
+        self.talk("好，我已经喝了",seconds=1)
+        self.tick()
+        with patch.object(providers,"chat",return_value='{"text":""}') as chat:
+            self.tick()
+        chat.assert_called_once()
+        self.assertEqual(self.rows()[0]["status"],"silent")
+        self.assertNotIn("该喝水了",[m[0]["text"] for m in self.channel.deliveries])
+
+    def test_new_chat_restarts_only_the_idle_clock(self):
+        self.start("好")
+        self.talk("再聊一句",seconds=60)
+        first,latest=self.rows()
+        self.assertEqual(first["status"],"cancelled")
+        self.assertEqual((latest["status"],latest["due"]),("pending",self.now+7200))
 
     def test_marker_default_off_and_group_prompt_has_no_wake(self):
         _, prompt = self.start("好\n[[wake:5]]", enabled=False)
