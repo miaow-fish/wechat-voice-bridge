@@ -19,6 +19,7 @@ import providers
 import reply_actions
 import serein_memory
 import spoken_reply
+import wake_action
 from wechat_case import cli, esc, image_type, media, wx
 
 CALL_REQUEST = re.compile(
@@ -431,6 +432,8 @@ def chat_instructions(settings, *, group):
         lines.append(f"想旁听时，只回 {reply_actions.SILENT}。")
     elif voice and providers.audio_route_ready(settings, "asr"):
         lines.append(f"对方请你打电话时，只回 {reply_actions.CALL}。")
+    if not group and settings.get("wake_timers"):
+        lines.append(wake_action.ACTION_NOTE)
     return "\n".join(lines)
 
 
@@ -578,6 +581,8 @@ def process(turn):
                              LEFT JOIN group_inputs g ON g.message_id=i.id WHERE i.turn=? ORDER BY i.rowid""",
                           (ident,)).fetchall()
         planned=db.execute("SELECT 1 FROM turn_actions WHERE turn_id=?",(ident,)).fetchone()
+    if not group and settings["wake_timers"]:
+        wake_action.queue(peer,ident)
     if planned:
         deliver_plan(ident,peer,settings)
         return
@@ -630,7 +635,10 @@ def process(turn):
                     request = conversation_prompt.with_chat_note(messages, correction)
                     result = providers.chat(settings, request, vision=vision)
                     reply_actions.check_media_format(result, split=split)
-                return result
+                return reply_actions.take_wake(result)
+
+            def set_wake(minutes):
+                return minutes and not group and settings["wake_timers"] and wake_action.queue(peer,ident,minutes)
 
             note = VOICE_REQUEST_NOTE if kind=="voice" else None
             if natural:
@@ -638,10 +646,10 @@ def process(turn):
                     note = "本轮有人 @ 你或引用你的消息。自然接他的话并给出回应。"
                 else:
                     note = f"这是群友之间的聊天。只有确实有话值得接时才发一句，否则只回 {reply_actions.SILENT}。"
-            answer = draft(note)
+            answer,minutes = draft(note)
             if addressed and answer.strip() == reply_actions.SILENT:
                 ensure_group_open(peer,ident)
-                answer = draft(note + " 对这条直接招呼请回一句。")
+                answer,minutes = draft(note + " 对这条直接招呼请回一句。")
             serein_memory.used(ident,memory)
             ensure_group_open(peer,ident)
             if natural and not addressed and later_group_address(peer,ident):
@@ -651,18 +659,26 @@ def process(turn):
                 update(ident,status="silent",phase="group_decision",error=None)
                 return
             if kind=="voice" and VOICE_DENIAL.search(answer):
-                answer=draft(VOICE_DENIAL_NOTE)
+                answer,minutes=draft(VOICE_DENIAL_NOTE)
                 if VOICE_DENIAL.search(answer):
                     raise ValueError("回复与当前可用的微信语音功能矛盾，正在重新生成")
             plan=reply_actions.parse(answer)
             if plan and plan[0][0]=="call":
                 if allows_model_call(lines):
+                    set_wake(minutes)
                     dispatch_call(ident,peer,lines)
                     return
-                answer=draft(CALL_RETRY_NOTE)
+                answer,minutes=draft(CALL_RETRY_NOTE)
                 plan=reply_actions.parse(answer)
                 if plan and plan[0][0]=="call":
                     raise ValueError("这轮没有明确的回拨请求")
+            if not answer.strip():
+                if kind=="voice":
+                    plan=[("voice","")]
+                else:
+                    phase="wake_timer" if set_wake(minutes) else "model"
+                    update(ident,status="silent",phase=phase,input="\n".join(lines),error=None)
+                    return
             if settings.get("split_bubbles",True):
                 if plan:
                     expanded=[]
@@ -682,7 +698,7 @@ def process(turn):
                     if action=="voice" and settings["tts"]=="off":
                         raise ValueError("私聊配置已关闭语音合成")
                     if action=="voice" and not value:
-                        value=draft(MISSING_VOICE_NOTE)
+                        value,_=draft(MISSING_VOICE_NOTE)
                         if value.strip()==reply_actions.SILENT or reply_actions.parse(value) or VOICE_DENIAL.search(value):
                             raise ValueError("语音台词仍未生成")
                     resolved.append((action,value))
@@ -693,9 +709,11 @@ def process(turn):
                     spoken = " ".join(v for a,v in resolved if a!="sticker")
                     speakers=[st.speaker_line(r,bound_key) for r in rows] if group else ()
                     hint = sticker_context(peer,ident,lines,spoken,speakers=speakers,recent=messages[1:-1])
+                set_wake(minutes)
                 save_plan(ident,lines,resolved,hint)
                 deliver_plan(ident,peer,settings)
                 return
+            set_wake(minutes)
         if kind == "voice":
             spoken = spoken_reply.parse(answer)
             answer = spoken.words

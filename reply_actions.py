@@ -5,6 +5,7 @@ VOICE = "[[voice]]"
 STICKER = "[[sticker]]"
 CALL = "[[call]]"
 SILENT = "[[silent]]"
+WAKE = re.compile(r"\[\[wake:([1-9][0-9]{0,8})\]\]")
 VOICE_LABEL = "〔微信语音条〕"
 STICKER_LABEL = "〔微信表情包〕"
 # These look like media in a transcript. Only the exact action lines above execute.
@@ -28,6 +29,20 @@ def message_lines(text):
             yield line, False
         else:
             yield line, True
+
+
+def take_wake(text):
+    lines = []
+    minutes = None
+    for line, executable in message_lines(text):
+        value = line.strip()
+        if executable and value.startswith("[[wake:") and value.endswith("]]"):
+            match = WAKE.fullmatch(value)
+            if match and minutes is None:
+                minutes = int(match[1])
+        else:
+            lines.append(line)
+    return "\n".join(lines), minutes
 
 
 def without_display_labels(text):

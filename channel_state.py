@@ -20,7 +20,7 @@ DEFAULT = {
     "call_reasoning_effort":"default",
     "sticker_vision":"off",
     "merge_messages": True, "merge_wait_seconds": 7,
-    "split_bubbles": True, "history_turns": 30, "pinned_context": "", "private_context": "",
+    "split_bubbles": True, "wake_timers": False, "history_turns": 30, "pinned_context": "", "private_context": "",
     "tone_service":"off", "tone_model":"", "tone_format":"input_audio",
 }
 
@@ -79,6 +79,11 @@ def init():
             CREATE TABLE IF NOT EXISTS call_lines(
                 id INTEGER PRIMARY KEY, peer TEXT NOT NULL, stamp REAL NOT NULL, words TEXT NOT NULL, reply TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS call_lines_peer_stamp ON call_lines(peer,stamp);
+            CREATE TABLE IF NOT EXISTS wake_timers(
+                id TEXT PRIMARY KEY, peer TEXT NOT NULL, after_message INTEGER NOT NULL, due REAL NOT NULL,
+                reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', idle INTEGER NOT NULL DEFAULT 0,
+                reply TEXT NOT NULL DEFAULT '', send_id TEXT, sent REAL);
+            CREATE INDEX IF NOT EXISTS wake_timers_due ON wake_timers(status,due);
             UPDATE turns SET status='call_unknown',error='服务重启前已请求过拨号，未重复拨打'
                 WHERE status='call_requested';
             INSERT OR IGNORE INTO voice_inputs(message_id,transcript,provider)
@@ -187,7 +192,8 @@ def recent_dialogue(peer,before=None,*,for_call=False,bound_key=None):
             if row[0] is not None: until=row[0]
         rows=db.execute("""SELECT t.id,t.input,t.answer,t.kind,t.scope,t.status,MAX(i.stamp) AS stamp
             FROM turns t JOIN incoming i ON i.turn=t.id
-            WHERE t.peer=? AND t.scope=? AND (t.status='accepted' OR (t.scope='group' AND t.status='silent')
+            WHERE t.peer=? AND t.scope=? AND (t.status='accepted'
+                OR (t.status='silent' AND (t.scope='group' OR t.phase='wake_timer'))
                 OR (t.status='failed' AND EXISTS (SELECT 1 FROM turn_actions a WHERE a.turn_id=t.id AND a.status='accepted')))
                 AND (? IS NULL OR t.rowid < (SELECT rowid FROM turns WHERE id=?))
             GROUP BY t.id ORDER BY t.rowid DESC LIMIT ?""",(peer,"group" if group else "direct",before,before,limit)).fetchall()
@@ -216,12 +222,15 @@ def recent_dialogue(peer,before=None,*,for_call=False,bound_key=None):
         if not group:
             for stamp,words,reply in db.execute("SELECT stamp,words,reply FROM call_lines WHERE peer=? AND stamp<=? ORDER BY stamp DESC,id DESC LIMIT ?",(peer,until,limit)):
                 turns.append((stamp,"〔微信电话〕\n"+words,reply,""))
+            for stamp,reply in db.execute("SELECT sent,reply FROM wake_timers WHERE peer=? AND status='sent' AND sent<=? ORDER BY sent DESC LIMIT ?",(peer,until,limit)):
+                turns.append((stamp,None,reply,""))
     result=[]
     for _,words,reply,receipt in sorted(turns,key=lambda t:t[0])[-limit:]:
-        message={"role":"user","content":words[:2000]}
-        if receipt:
-            message["wechat_receipt"]=receipt
-        result.append(message)
+        if words is not None:
+            message={"role":"user","content":words[:2000]}
+            if receipt:
+                message["wechat_receipt"]=receipt
+            result.append(message)
         if reply: result.append({"role":"assistant","content":reply[:2000]})
     return result
 

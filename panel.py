@@ -19,6 +19,7 @@ import sensevoice_local
 import account_stickers
 import call_channel
 import group_chats
+import wake_action
 import worldbooks
 from wechat_case import esc, wx
 
@@ -162,6 +163,8 @@ def save_profile(data):
             else:
                 db.execute(f"UPDATE turns SET status='ready', next_try=0 WHERE status IN ('collecting','sealed') AND {ordinary}")
         st.put(db,"profile",cfg)
+        if previous["wake_timers"] and not cfg["wake_timers"]:
+            db.execute("UPDATE wake_timers SET status='cancelled' WHERE status IN ('pending','ready')")
     return {"message": "设置已保存，下一轮生效"}
 
 
@@ -188,6 +191,8 @@ def builtin_prompts():
         ("按语境挑表情", "确定要发，再提供本号候选名称和最近对话。唯一匹配可直接使用。", account_stickers.SELECTION_INSTRUCTIONS),
         ("外部模型听语气", "仅在使用外部音频模型分析语气时发送。" + tone_note, providers.TONE_INSTRUCTIONS),
     ]
+    if cfg["wake_timers"]:
+        tools.append(("定时唤醒", "在绑定私聊中设置一次定时，到点自行判断。", wake_action.WAKE_NOTE))
     return [{"kind": kind, "title": title, "when": when, "text": text}
             for kind, entries in (("scene", scenes), ("tool", tools)) for title, when, text in entries]
 
@@ -354,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     st.init()
     providers.initialize()
-    for run in (channel_worker.collect, channel_worker.deliver, channel_worker.restore_group_senders, serein_memory.worker, call_channel.run_incoming):
+    for run in (channel_worker.collect, channel_worker.deliver, channel_worker.restore_group_senders, serein_memory.worker, call_channel.run_incoming, wake_action.worker):
         Thread(target=run,daemon=True).start()
     Thread(target=channel_worker.deliver,args=("group",),daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1",28222),Handler).serve_forever()
