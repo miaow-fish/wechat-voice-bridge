@@ -24,8 +24,8 @@ def esc(value):
     return quote(str(value), safe="")
 
 
-def wx(path="", data=None, idem=None, *, binary=False, max_bytes=LIMIT):
-    headers = {"Authorization": "Bearer " + TOKEN.read_text().strip(), "Content-Type": "application/json"}
+def wx(path="", data=None, idem=None, *, binary=False, max_bytes=LIMIT, credential=TOKEN):
+    headers = {"Authorization": "Bearer " + credential.read_text().strip(), "Content-Type": "application/json"}
     if idem:
         headers["Idempotency-Key"] = idem
     req = Request(HOST + SCOPE + path, headers=headers,

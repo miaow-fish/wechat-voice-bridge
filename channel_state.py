@@ -19,6 +19,7 @@ DEFAULT = {
     "note_rate":"16000", "call_cue":"off", "call_barge_in":True, "call_auto_answer":False,
     "call_reasoning_effort":"default",
     "sticker_vision":"off",
+    "moments_mode":"off",
     "merge_messages": True, "merge_wait_seconds": 7,
     "split_bubbles": True, "wake_timers": False, "history_turns": 30, "pinned_context": "", "private_context": "",
     "tone_service":"off", "tone_model":"", "tone_format":"input_audio",

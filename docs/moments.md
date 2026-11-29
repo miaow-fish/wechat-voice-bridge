@@ -64,6 +64,34 @@ sudo python3 tools/moments.py comment --post "$post_id" --key "comment-$post_id-
 
 `verified` 表示已从微信回读到该操作，`already_liked` 表示当前账号已有点赞。`needs_review` 时先查看微信里是否已经显示。核对同一次请求时用原来的 `--key`，通道会返回保存的回执。
 
-朋友圈读取和互动由本机命令触发。互动接口使用微信通道的管理员凭据，工作台继续使用现有权限。
+手动命令访问本机接口，默认使用微信通道的管理员凭据。
+
+## 当天第一次私聊时查看
+
+安装上面的朋友圈扩展版，在「微信连接 → 朋友圈」选择「当天首次私聊时读取」并保存。每天北京时间第一次收到绑定好友的真实私聊时，后台读取一次近期可见动态。群聊、通话和定时唤醒沿用各自流程。
+
+普通聊天沿用原有上下文。聊到朋友圈时，助手可以按需取用本机保存的近期动态，附带正文片段、发布时间和附件数量。
+
+### 让助手决定点赞或评论
+
+在 VPS 上签发单独的凭据，然后把它交给工作台。原有微信连接凭据继续负责聊天、媒体和电话。
+
+```sh
+sudo python3 provision.py --moments
+sudo systemctl edit wechat-vps-panel.service
+```
+
+把下面内容保存到服务的附加配置，重新启动工作台。
+
+```ini
+[Service]
+LoadCredential=moments.token:/etc/wechat-vps-case/moments.token
+```
+
+```sh
+sudo systemctl restart wechat-vps-panel.service
+```
+
+随后在「朋友圈」改选「读取并由助手决定点赞或评论」。它只处理开启后绑定好友发的新动态，按动态编号去重。自动判断使用工作台配置的聊天模型和人设，模型会收到对应动态的正文、时间和附件数量。转为「关闭」可停止新的查看和互动。
 
 扩展基于 Agent WeChat 3.1.0，朋友圈请求格式参考鱼叙的实现。[Agent WeChat 许可证](https://github.com/thisnick/agent-wechat/blob/v3.1.0/LICENSE) · [鱼叙朋友圈源码](https://github.com/Rakon906/yuxu-agent/tree/main/packages/moments)

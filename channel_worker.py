@@ -14,6 +14,7 @@ import channel_state as st
 import conversation_prompt
 import deepseek_case as ds
 import group_chats
+import moments_daily
 import pcm_audio
 import providers
 import reply_actions
@@ -452,6 +453,8 @@ def chat_instructions(settings, *, group):
         lines.append(f"对方请你打电话时，只回 {reply_actions.CALL}。")
     if not group and settings.get("wake_timers"):
         lines.append(wake_action.ACTION_NOTE)
+    if not group and settings.get("moments_mode","off") != "off":
+        lines.append(moments_daily.TOOL_NOTE)
     return "\n".join(lines)
 
 
@@ -607,6 +610,10 @@ def process(turn):
         deliver_plan(ident,peer,settings)
         return
     answer, kind, job_id = turn["answer"],turn["kind"],turn["send_id"]
+    moments_enabled = not group and settings.get("moments_mode","off") != "off"
+    moments_worker = None
+    if moments_enabled and rows and not answer:
+        moments_worker = moments_daily.launch(peer, max(row["stamp"] for row in rows))
     voice_wire = turn["wire"] if kind == "voice" else None
     chosen = None
     if not answer:
@@ -643,9 +650,14 @@ def process(turn):
             memory = serein_memory.recall(ident,peer,lines) if turn["scope"]=="direct" else None
             messages=reply_messages(settings,peer,ident,parts,sources,group=group,bound_key=bound_key,memory=memory)
 
+            def ask(request):
+                if moments_enabled:
+                    return moments_daily.chat(settings,peer,request,vision=vision,worker=moments_worker)
+                return providers.chat(settings,request,vision=vision)
+
             def draft(note=None):
                 request = conversation_prompt.with_chat_note(messages, note) if note else messages
-                result = providers.chat(settings, request, vision=vision)
+                result = ask(request)
                 split = settings.get("split_bubbles", True)
                 try:
                     reply_actions.check_media_format(result, split=split)
@@ -653,7 +665,7 @@ def process(turn):
                     ensure_group_open(peer,ident)
                     correction = (note+"\n" if note else "") + MEDIA_FORMAT_NOTE
                     request = conversation_prompt.with_chat_note(messages, correction)
-                    result = providers.chat(settings, request, vision=vision)
+                    result = ask(request)
                     reply_actions.check_media_format(result, split=split)
                 return reply_actions.take_wake(result)
 

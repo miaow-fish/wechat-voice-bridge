@@ -89,11 +89,11 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:28222/api/state
 
 ~~~sh
 git fetch origin --tags
-git switch --detach v0.2.8
+git switch --detach v0.3.0
 panel=/opt/wechat-vps-case/panel
 sudo tar -C "$panel" --exclude=deps --exclude=__pycache__ -czf "/root/wechat-panel-code-$(date +%Y%m%d-%H%M%S).tar.gz" .
 sudo systemctl stop wechat-vps-panel
-sudo install -m 0644 account_stickers.py call_channel.py channel_state.py channel_worker.py conversation_prompt.py group_chats.py panel.py serein_memory.py worldbooks.py providers.py reply_actions.py spoken_reply.py index.html panel.js panel.css "$panel/"
+sudo install -m 0644 account_stickers.py call_channel.py channel_state.py channel_worker.py conversation_prompt.py group_chats.py moments_daily.py panel.py serein_memory.py worldbooks.py providers.py reply_actions.py spoken_reply.py video_input.py wake_action.py wechat_case.py index.html panel.js panel.css "$panel/"
 sudo systemctl start wechat-vps-panel
 sudo systemctl is-active wechat-vps-panel wechat-vps-case
 ~~~

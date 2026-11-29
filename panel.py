@@ -19,6 +19,7 @@ import sensevoice_local
 import account_stickers
 import call_channel
 import group_chats
+import moments_daily
 import wake_action
 import worldbooks
 from wechat_case import esc, wx
@@ -130,6 +131,10 @@ def save_profile(data):
             raise ValueError("每段提示词最多 16,000 字符")
         if not 0 < cfg["merge_wait_seconds"] < 2**53:
             raise ValueError("等待时长须为有效的正整数秒")
+        if cfg["moments_mode"] not in moments_daily.MODES:
+            raise ValueError("朋友圈模式无效")
+        if "moments_mode" in data and cfg["moments_mode"] == "auto" and not moments_daily.TOKEN_PATH.is_file():
+            raise ValueError("请先安装朋友圈互动凭据")
         library=st.get(db,"library",{})
         if "memory_url" in data and "memory_id" not in data: cfg["memory_id"]=""
         for kind,field in (("persona","persona"),("worldbook","worldbook"),("memory","memory_url")):
@@ -163,6 +168,8 @@ def save_profile(data):
             else:
                 db.execute(f"UPDATE turns SET status='ready', next_try=0 WHERE status IN ('collecting','sealed') AND {ordinary}")
         st.put(db,"profile",cfg)
+        if previous["moments_mode"] != cfg["moments_mode"]:
+            st.put(db, "moments_enabled_at", time.time())
         if previous["wake_timers"] and not cfg["wake_timers"]:
             db.execute("UPDATE wake_timers SET status='cancelled' WHERE status IN ('pending','ready')")
     return {"message": "设置已保存，下一轮生效"}

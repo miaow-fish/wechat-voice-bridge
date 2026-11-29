@@ -320,7 +320,7 @@ function applyState(s,force=false,discard=[]){
   baseline={...s.settings};cfg={...baseline,...changes};
   const stamp=JSON.stringify([s.providers,s.library,s.local_tone_available]);
   if(force||updated||stamp!==controlStamp){
-    for(const name of ["name","memory_url","sticker_vision","pinned_context","private_context"])el("settings").elements[name].value=cfg[name];
+    for(const name of ["name","memory_url","sticker_vision","moments_mode","pinned_context","private_context"])el("settings").elements[name].value=cfg[name];
     el("historyTurns").value=cfg.history_turns;
     loadBuiltinPrompts();
     mergeSwitch.checked = cfg.merge_messages;

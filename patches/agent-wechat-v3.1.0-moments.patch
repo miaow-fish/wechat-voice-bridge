@@ -11,7 +11,7 @@ index 0aec484116734dccead16e25aede4be1c0b5eb11..7782e02ed4999eb6f5f4a08385b914cb
  fn wechat_profile::ProfileReader::cached_image | fn(&self, id: &wechat_profile::model::SourceMessageId, quality: wechat_profile::model::ImageQuality) -> wechat_profile::Result<wechat_profile::model::CachedImage> | Resolve one exact local message through its advertised original hash and hardlink namespace. Ambiguous groups are rejected. Standard/Thumbnail require the exact resource basename/type/status/encoded-size join. A suffix alone is not a quality proof; Original also requires the XML content MD5.
  fn wechat_profile::ProfileReader::cached_voice | fn(&self, database: &str, chat: &str, local_id: &str, server_id: core::option::Option<&str>) -> wechat_profile::Result<wechat_profile::model::CachedBytes> | Read one exact cached voice record. The supplied media-shard namespace is explicit; its Name2Id is not interchangeable with the message shard.
 diff --git a/interfaces/http/openapi.json b/interfaces/http/openapi.json
-index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..11a5057fd4fca672250922d9cc2c02cdb357e980 100644
+index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..de585cc2798724b1af875ecb4cb5db599562e560 100644
 --- a/interfaces/http/openapi.json
 +++ b/interfaces/http/openapi.json
 @@ -891,6 +891,169 @@
@@ -397,7 +397,7 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..11a5057fd4fca672250922d9cc2c02cd
 +        "security": [
 +          {
 +            "bearer": [
-+              "admin"
++              "moments-react"
 +            ]
 +          }
 +        ],
@@ -411,7 +411,7 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..11a5057fd4fca672250922d9cc2c02cd
        "post": {
          "operationId": "refreshContact",
 diff --git a/interfaces/http/routes.txt b/interfaces/http/routes.txt
-index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..ed479575dcf557b658ed785c6f61c7617d815817 100644
+index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..90d6414c46b4c892702ca83b9348a5526d207417 100644
 --- a/interfaces/http/routes.txt
 +++ b/interfaces/http/routes.txt
 @@ -15,6 +15,9 @@ request CallTicketRequest.callId | string, nullable | Required when `socket` is
@@ -488,12 +488,12 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..ed479575dcf557b658ed785c6f61c761
  route POST /v1/accounts/{a}/contact-requests/{id}/accept | scope admin, idempotency key required, request NativeContactRequestAccept, response NativeOperation, status 202, sdk response NativeOperation | Accept the exact inspected incoming request.
  route POST /v1/accounts/{a}/contact-sync | scope read, response untyped, status 202, sdk response NativeOperation | Start syncing the contact catalog from WeChat. Poll the returned operation.
  route POST /v1/accounts/{a}/contacts/lookup | scope read, request ContactLookupRequest, response untyped | Look up one or two contacts by ID live on WeChat, without saving the result.
-+route POST /v1/accounts/{a}/contacts/{id}/moments/{post}/reaction | scope admin, idempotency key required, request MomentReactionRequest, response MomentReactionReceipt | Submit one operator-selected reaction to this friend's exact post and check the result on WeChat.
++route POST /v1/accounts/{a}/contacts/{id}/moments/{post}/reaction | scope moments-react, idempotency key required, request MomentReactionRequest, response MomentReactionReceipt | Submit one operator-selected reaction to this friend's exact post and check the result on WeChat.
  route POST /v1/accounts/{a}/contacts/{id}/refresh | scope read, response untyped, status 202, sdk response NativeOperation | Ask WeChat for the latest contact details and privacy. Poll the returned operation.
  route POST /v1/accounts/{a}/custom-stickers | scope send, idempotency key required, request AddCustomStickerRequest, response MediaJob, status 202, sdk request AddCustomStickerRequest, sdk response MediaJob | Save a prepared or received sticker asynchronously without sending a message.
  route POST /v1/accounts/{a}/disconnect | scope login, response untyped | Close the connection to WeChat but keep the saved login trust.
 diff --git a/packages/native-client-rust/crates/wechat-api/src/actions.rs b/packages/native-client-rust/crates/wechat-api/src/actions.rs
-index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..4de85e1757d71a82356ac85d37ba72938270d739 100644
+index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..80c67dd90d81cb2685c0f168d1c6a9442950182e 100644
 --- a/packages/native-client-rust/crates/wechat-api/src/actions.rs
 +++ b/packages/native-client-rust/crates/wechat-api/src/actions.rs
 @@ -28,6 +28,14 @@ pub(super) fn routes() -> Router<App> {
@@ -545,7 +545,7 @@ index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..4de85e1757d71a82356ac85d37ba7293
 +    headers: HeaderMap,
 +    Json(request): Json<wechat_core::MomentReactionRequest>,
 +) -> ApiResult<Json<wechat_core::MomentReactionReceipt>> {
-+    c.require(Some(&account), "admin")?;
++    c.require(Some(&account), "moments-react")?;
 +    let key = idempotency_key(&headers)?;
 +    let receipt = app
 +        .core
@@ -615,7 +615,7 @@ index 9d00043576dd4b401fbade06882b0f88517db0a1..5aa000ec019b7f649a33ae179754b6cf
          "id" => {
              let before = path.split("/{id}").next().unwrap_or("");
 diff --git a/packages/native-client-rust/crates/wechat-api/src/http_route_table.rs b/packages/native-client-rust/crates/wechat-api/src/http_route_table.rs
-index 4b3d08a250b4cdae5d90bada6f87f2fab655fb51..375499d778d6328257233bb7d9ab912aff184857 100644
+index 4b3d08a250b4cdae5d90bada6f87f2fab655fb51..177fe20ebae698e0abe093a8b42a9c2d320d52a1 100644
 --- a/packages/native-client-rust/crates/wechat-api/src/http_route_table.rs
 +++ b/packages/native-client-rust/crates/wechat-api/src/http_route_table.rs
 @@ -1300,6 +1300,34 @@ pub(crate) const ROUTES: &[Route] = &[
@@ -641,7 +641,7 @@ index 4b3d08a250b4cdae5d90bada6f87f2fab655fb51..375499d778d6328257233bb7d9ab912a
 +        path: "/v1/accounts/{a}/contacts/{id}/moments/{post}/reaction",
 +        id: "reactToContactMoment",
 +        tag: "contacts",
-+        scope: Scope::One("admin"),
++        scope: Scope::One("moments-react"),
 +        idempotency: Idempotency::Required,
 +        request: Body::Type("MomentReactionRequest"),
 +        query: Body::None,
@@ -1487,6 +1487,26 @@ index 22901cd4a5581f67a772a3259219e8a007c70803..10607b018adef775e2123b1e4575fbe9
  mod notice;
  pub mod openim;
  pub use openim::{OpenImContact, OpenImServiceError};
+diff --git a/packages/native-client-rust/crates/wechat-store/src/operations.rs b/packages/native-client-rust/crates/wechat-store/src/operations.rs
+index d513962e6f33bb8ea0e19c4642603736fefbb4d1..c550710b4ead68ebb310853931827774376ae78d 100644
+--- a/packages/native-client-rust/crates/wechat-store/src/operations.rs
++++ b/packages/native-client-rust/crates/wechat-store/src/operations.rs
+@@ -94,7 +94,14 @@ impl Store {
+             || scopes.iter().any(|s| {
+                 !matches!(
+                     s.as_str(),
+-                    "read" | "media" | "send" | "read-state" | "login" | "admin" | "calls"
++                    "read"
++                        | "media"
++                        | "send"
++                        | "read-state"
++                        | "login"
++                        | "admin"
++                        | "calls"
++                        | "moments-react"
+                 )
+             })
+         {
 diff --git a/packages/shared/src/native-client.ts b/packages/shared/src/native-client.ts
 index dde40b9088b6523d07053b53dd50e1c037652806..10f2628a4dd44cb23eb168cffa2f930231a790b5 100644
 --- a/packages/shared/src/native-client.ts
