@@ -74,6 +74,38 @@ class PrivateMemoryTest(unittest.TestCase):
         memory.recall(second["id"],"friend",["到了"])
         self.assertEqual(self.remote.call_args.args[2]["delivered_ids"],["event:test"])
 
+    def test_recall_removes_only_the_recalled_input(self):
+        turn = self.incoming("first", "保留")
+        with st.database() as db:
+            db.execute("INSERT INTO incoming VALUES('second','friend',1,'撤回',1,?)", (turn["id"],))
+        for mid in ("second", "first"):
+            with st.database() as db:
+                worker.ingest(db, {"kind":"message.recalled","data":{"threadId":"friend","messageId":mid}})
+                remaining = db.execute("SELECT body FROM incoming WHERE turn=?", (turn["id"],)).fetchall()
+                self.assertEqual([r[0] for r in remaining], ["保留"] if mid == "second" else [])
+        with patch.object(providers,"chat") as chat:
+            worker.process(turn)
+            chat.assert_not_called()
+        self.remote.assert_not_called()
+
+    def test_redo_uses_receipt_for_duplicate_text(self):
+        for mid in ("101","102"):
+            turn = self.incoming(mid, "问题" + mid)
+            with st.database() as db:
+                db.execute("""UPDATE turns SET input=?,answer='一样',kind='text',receipt=?,status='accepted'
+                              WHERE id=?""", ("问题"+mid,mid,turn["id"]))
+        redo = self.incoming("redo", "/re\n〔引用〕一样")
+        def wx(path, data=None, key=None):
+            if path == "/messages/redo":
+                return {"threadId":"friend","quote":{"direction":"outgoing","serverId":"101"}}
+            if path == "/sends":
+                return {"id":"job"}
+            return {"state":"accepted","serverId":"103","threadId":"friend"}
+        with patch.object(providers,"chat",return_value="换个回答") as chat, patch.object(worker,"wx",side_effect=wx):
+            worker.process(redo)
+        self.assertIn("问题101", chat.call_args.args[1][-1]["content"])
+        self.assertNotIn("问题102", str(chat.call_args.args[1]))
+
     def test_quoted_redo_replaces_reply_after_delivery(self):
         original = self.incoming("question", "周末见")
         with st.database() as db:

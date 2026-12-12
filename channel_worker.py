@@ -140,6 +140,27 @@ def refresh_forwarded(db, peer, mid):
 def ingest(db, event):
     data = event.get("data") or {}
     event_kind = event.get("kind")
+    if event_kind == "message.recalled":
+        mid, peer = data.get("messageId"), data.get("threadId")
+        if not mid or not peer:
+            return
+        db.execute("BEGIN IMMEDIATE")
+        item = db.execute("""SELECT t.id,t.status FROM incoming i JOIN turns t ON t.id=i.turn
+            WHERE i.id=? AND i.peer=? AND t.peer=?""", (mid,peer,peer)).fetchone()
+        if not item:
+            return
+        turn = item["id"]
+        db.execute("UPDATE incoming SET body='',turn=NULL WHERE id=?", (mid,))
+        db.execute("DELETE FROM voice_tones WHERE message_id=?", (mid,))
+        db.execute("DELETE FROM voice_inputs WHERE message_id=?", (mid,))
+        db.execute("UPDATE turns SET input=NULL WHERE id=?", (turn,))
+        if item["status"] in ("collecting","sealed","ready"):
+            remaining = db.execute("SELECT 1 FROM incoming WHERE turn=?", (turn,)).fetchone()
+            if not remaining:
+                db.execute("UPDATE turns SET status='silent',phase='recalled' WHERE id=?", (turn,))
+            db.execute("""UPDATE turns SET answer=NULL,wire=NULL WHERE id=? AND send_id IS NULL""", (turn,))
+            db.execute("DELETE FROM turn_actions WHERE turn_id=? AND send_id IS NULL", (turn,))
+        return
     if event_kind not in ("message.committed", "message.updated"):
         return
     peer, mid = data.get("threadId"), data.get("messageId")
@@ -571,6 +592,9 @@ class GroupTurnClosed(Exception):
 
 
 def ensure_group_open(peer, ident):
+    with st.database() as db:
+        if db.execute("SELECT 1 FROM turns WHERE id=? AND status='silent' AND phase='recalled'", (ident,)).fetchone():
+            raise GroupTurnClosed()
     if peer.endswith("@chatroom"):
         with st.database() as db:
             pending = db.execute("""SELECT 1 FROM turns WHERE id=? AND peer=? AND scope='group'
@@ -610,6 +634,13 @@ def process(turn):
                   and rows[0]["body"].partition("\n〔引用〕")[0].strip() == "/re")
     if not group and settings["wake_timers"] and not re_command:
         wake_action.queue(peer,ident)
+    if not rows:
+        return
+    def check_inputs():
+        with st.database() as db:
+            current = [r[0] for r in db.execute("SELECT id FROM incoming WHERE turn=? ORDER BY rowid", (ident,))]
+        if current != [r["id"] for r in rows]:
+            raise GroupTurnClosed()
     if planned:
         deliver_plan(ident,peer,settings)
         return
@@ -626,19 +657,29 @@ def process(turn):
         if group and group["mode"]=="mention" and not any(r["mentioned"] for r in rows):
             update(ident,status="silent",phase="group_mention",error=None)
             return
+        check_inputs()
         update(ident,phase="read")
         parts, lines, sources = input_parts(rows,settings,bound_key=bound_key)
         replay = None
         if re_command:
             quoted = rows[0]["body"].partition("\n〔引用〕")[2].strip()
+            target = None
+            try:
+                message = wx("/messages/" + esc(rows[0]["id"]))
+                quote = message.get("quote") or {}
+                if message.get("threadId") == peer and quote.get("direction") == "outgoing":
+                    target = quote.get("serverId")
+            except (OSError, ValueError):
+                pass
             with st.database() as db:
-                candidates = db.execute("""SELECT COALESCE(r.original_id,t.id) AS id,t.input FROM turns t
-                    LEFT JOIN reply_redos r ON r.turn_id=t.id
+                candidates = db.execute("""SELECT DISTINCT COALESCE(r.original_id,t.id) AS id,t.input
+                    FROM turns t LEFT JOIN reply_redos r ON r.turn_id=t.id
+                    LEFT JOIN turn_actions a ON a.turn_id=t.id AND a.status='accepted' AND a.kind='text'
                     WHERE t.peer=? AND t.scope='direct' AND t.status='accepted'
                     AND t.rowid < (SELECT rowid FROM turns WHERE id=?)
-                    AND (t.answer=? OR EXISTS (SELECT 1 FROM turn_actions a
-                        WHERE a.turn_id=t.id AND a.status='accepted' AND a.kind='text' AND a.answer=?))
-                    LIMIT 2""", (peer, ident, quoted, quoted)).fetchall() if quoted else []
+                    AND ((? IS NOT NULL AND (t.receipt=? OR a.receipt=?))
+                         OR (? IS NULL AND (t.answer=? OR a.answer=?)))
+                    LIMIT 2""", (peer, ident, target, target, target, target, quoted, quoted)).fetchall() if quoted else []
             if len(candidates) == 1 and candidates[0]["input"]:
                 replay = candidates[0]["id"]
                 with st.database() as db:
@@ -674,6 +715,7 @@ def process(turn):
             update(ident,phase="model")
             vision = isinstance(parts,list) and any(p["type"] == "image_url" for p in parts)
             ensure_group_open(peer,ident)
+            check_inputs()
             memory = serein_memory.recall(ident,peer,lines) if turn["scope"]=="direct" and not re_command else None
             messages=reply_messages(settings,peer,replay or ident,parts,sources,group=group,bound_key=bound_key,memory=memory)
             moment_context = moments_daily.recent_context(peer, ident) if moments_enabled and not explicit_moments else None
@@ -690,6 +732,7 @@ def process(turn):
 
             def draft(note=None):
                 request = conversation_prompt.with_chat_note(messages, note) if note else messages
+                check_inputs()
                 result = ask(request)
                 split = settings.get("split_bubbles", True)
                 try:
@@ -715,6 +758,7 @@ def process(turn):
             if addressed and answer.strip() == reply_actions.SILENT:
                 ensure_group_open(peer,ident)
                 answer,minutes = draft(note + " 对这条直接招呼请回一句。")
+            check_inputs()
             serein_memory.used(ident,memory)
             ensure_group_open(peer,ident)
             if natural and not addressed and later_group_address(peer,ident):
@@ -775,6 +819,7 @@ def process(turn):
                     speakers=[st.speaker_line(r,bound_key) for r in rows] if group else ()
                     hint = sticker_context(peer,ident,lines,spoken,speakers=speakers,recent=messages[1:-1])
                 set_wake(minutes)
+                check_inputs()
                 save_plan(ident,lines,resolved,hint)
                 deliver_plan(ident,peer,settings)
                 return
@@ -788,6 +833,7 @@ def process(turn):
             update(ident,input="\n".join(lines),answer=answer,kind=kind)
     with st.database() as db:
         record=db.execute("SELECT * FROM turns WHERE id=?",(ident,)).fetchone()
+    check_inputs()
     deliver_action(record,peer,settings,requested=mode_for([r["body"] for r in rows])[1],chosen=chosen)
 
 
