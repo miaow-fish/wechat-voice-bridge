@@ -126,9 +126,23 @@ def events(db, turn):
     def event(key, role, text, stamp):
         return {"source_event_id": sha256(key.encode()).hexdigest(), "role": role, "text": text,
                 "created_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat()}
+    redo = db.execute("SELECT original_id FROM reply_redos WHERE turn_id=?", (turn["id"],)).fetchone()
+    if redo and (turn["status"] != "accepted" or db.execute("""SELECT 1
+            FROM reply_redos r JOIN turns newer ON newer.id=r.turn_id
+            WHERE r.original_id=? AND newer.status='accepted'
+            AND newer.rowid > (SELECT rowid FROM turns WHERE id=?)""",
+            (redo["original_id"], turn["id"])).fetchone()):
+        return []
+    if not redo and db.execute("""SELECT 1 FROM reply_redos r JOIN turns t ON t.id=r.turn_id
+            WHERE r.original_id=? AND t.status='accepted'""", (turn["id"],)).fetchone():
+        skip_answer = True
+    else:
+        skip_answer = False
     result = []
-    for row in db.execute("""SELECT i.id,i.kind,i.body,i.stamp,v.transcript FROM incoming i
-            LEFT JOIN voice_inputs v ON v.message_id=i.id WHERE i.turn=? ORDER BY i.rowid""", (turn["id"],)):
+    for row in ([] if redo else db.execute("""SELECT i.id,i.kind,i.body,i.stamp,v.transcript FROM incoming i
+            LEFT JOIN voice_inputs v ON v.message_id=i.id WHERE i.turn=? ORDER BY i.rowid""", (turn["id"],))):
+        if row["kind"] == 1 and row["body"].partition("\n〔引用〕")[0].strip() == "/re":
+            return []
         if row["kind"] == 34:
             text = row["transcript"] or "〔微信语音〕"
         elif row["kind"] == 3:
@@ -139,6 +153,8 @@ def events(db, turn):
             text = row["body"]
         if text:
             result.append(event(turn["id"] + ":in:" + row["id"], "user", text, row["stamp"]))
+    if skip_answer:
+        return result
     sent = db.execute("""SELECT id,kind,answer FROM turn_actions WHERE turn_id=? AND status='accepted'
                          AND receipt IS NOT NULL ORDER BY pos""", (turn["id"],)).fetchall()
     if not sent and turn["status"] == "accepted" and turn["receipt"]:

@@ -74,6 +74,33 @@ class PrivateMemoryTest(unittest.TestCase):
         memory.recall(second["id"],"friend",["到了"])
         self.assertEqual(self.remote.call_args.args[2]["delivered_ids"],["event:test"])
 
+    def test_quoted_redo_replaces_reply_after_delivery(self):
+        original = self.incoming("question", "周末见")
+        with st.database() as db:
+            db.execute("UPDATE turns SET input='周末见',answer='旧回复',kind='text',receipt='100',status='accepted' WHERE id=?",
+                       (original["id"],))
+        redo = self.incoming("redo", "/re\n〔引用〕旧回复")
+        def chat(cfg, messages, **kwargs):
+            self.assertIn("周末见", messages[-1]["content"])
+            self.assertNotIn("旧回复", str(messages))
+            return "新回复"
+        def wx(path, data=None, key=None):
+            if path == "/sends":
+                return {"id": "job"}
+            return {"state": "accepted", "serverId": "101", "threadId": "friend"}
+        with patch.object(providers, "chat", side_effect=chat), patch.object(worker, "wx", side_effect=wx):
+            worker.process(redo)
+        with st.database() as db:
+            record = db.execute("SELECT status,error,phase FROM turns WHERE id=?", (redo["id"],)).fetchone()
+            self.assertEqual(record["status"], "accepted", dict(record))
+        self.assertEqual([x["content"] for x in st.recent_dialogue("friend")], ["周末见","新回复"])
+        self.remote.side_effect = lambda link, route, payload, timeout: {
+            "ids": [e["source_event_id"] for e in payload["events"]]}
+        self.assertTrue(memory.flush())
+        self.assertTrue(memory.flush())
+        self.assertEqual([e["text"] for call in self.remote.call_args_list
+                          for e in call.args[2]["events"]], ["周末见", "新回复"])
+
     def test_retry_preserves_original_ids_and_time_without_sending_wechat_twice(self):
         turn=self.incoming("one","你好")
         with st.database() as db:

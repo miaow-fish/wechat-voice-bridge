@@ -65,6 +65,10 @@ def init():
                 id TEXT PRIMARY KEY, turn_id TEXT NOT NULL REFERENCES turns(id), pos INTEGER NOT NULL,
                 kind TEXT NOT NULL, answer TEXT NOT NULL, requested TEXT, wire TEXT, send_id TEXT, receipt TEXT,
                 phase TEXT, status TEXT NOT NULL DEFAULT 'ready', error TEXT, UNIQUE(turn_id,pos));
+            CREATE TABLE IF NOT EXISTS reply_redos(
+                turn_id TEXT PRIMARY KEY REFERENCES turns(id),
+                original_id TEXT NOT NULL REFERENCES turns(id));
+            CREATE INDEX IF NOT EXISTS reply_redos_original ON reply_redos(original_id);
             CREATE TABLE IF NOT EXISTS serein_turns(
                 turn_id TEXT PRIMARY KEY REFERENCES turns(id), window_id TEXT NOT NULL,
                 delivered_ids TEXT, finished REAL, archived INTEGER NOT NULL DEFAULT 0,
@@ -198,6 +202,11 @@ def recent_dialogue(peer,before=None,*,for_call=False,bound_key=None):
             WHERE t.peer=? AND t.scope=? AND (t.status='accepted'
                 OR (t.status='silent' AND (t.scope='group' OR t.phase='wake_timer'))
                 OR (t.status='failed' AND EXISTS (SELECT 1 FROM turn_actions a WHERE a.turn_id=t.id AND a.status='accepted')))
+                AND NOT EXISTS (SELECT 1 FROM reply_redos r WHERE r.turn_id=t.id)
+                AND NOT (t.scope='direct' AND i.kind=1 AND
+                   trim(CASE WHEN instr(i.body, char(10)||'〔引用〕') > 0
+                        THEN substr(i.body, 1, instr(i.body, char(10)||'〔引用〕')-1)
+                        ELSE i.body END)='/re')
                 AND (? IS NULL OR t.rowid < (SELECT rowid FROM turns WHERE id=?))
             GROUP BY t.id ORDER BY t.rowid DESC LIMIT ?""",(peer,"group" if group else "direct",before,before,limit)).fetchall()
         turns=[]
@@ -222,7 +231,11 @@ def recent_dialogue(peer,before=None,*,for_call=False,bound_key=None):
                         messages.append(x["body"]+"\n〔视频转写〕\n"+x["transcript"])
                     else: messages.append(x["body"])
                 words="\n".join(messages)
-            reply,receipt=delivered_reply(db,row,for_call=for_call)
+            replacement = db.execute("""SELECT t.* FROM reply_redos r JOIN turns t ON t.id=r.turn_id
+                WHERE r.original_id=? AND t.status='accepted'
+                AND (? IS NULL OR t.rowid < (SELECT rowid FROM turns WHERE id=?))
+                ORDER BY t.rowid DESC LIMIT 1""", (row["id"], before, before)).fetchone()
+            reply,receipt=delivered_reply(db,replacement or row,for_call=for_call)
             turns.append((row["stamp"],words,reply,receipt))
         if not group:
             for stamp,words,reply in db.execute("SELECT stamp,words,reply FROM call_lines WHERE peer=? AND stamp<=? ORDER BY stamp DESC,id DESC LIMIT ?",(peer,until,limit)):

@@ -241,6 +241,8 @@ def ingest(db, event):
         wait_seconds = group_chats.NATURAL_DIRECT_WAIT if addressed else passive_wait
     else:
         wait_seconds = st.merge_window(st.get(db, "profile", {}))
+    if not group and kind == 1 and body.partition("\n〔引用〕")[0].strip() == "/re":
+        wait_seconds = 0
     active = db.execute("SELECT id,next_try FROM turns WHERE status='collecting' AND peer=? ORDER BY rowid DESC LIMIT 1",(peer,)).fetchone()
     if wait_seconds and active and stamp <= active["next_try"]:
         turn = active["id"]
@@ -604,13 +606,15 @@ def process(turn):
                              LEFT JOIN group_inputs g ON g.message_id=i.id WHERE i.turn=? ORDER BY i.rowid""",
                           (ident,)).fetchall()
         planned=db.execute("SELECT 1 FROM turn_actions WHERE turn_id=?",(ident,)).fetchone()
-    if not group and settings["wake_timers"]:
+    re_command = (turn["scope"] == "direct" and len(rows) == 1 and rows[0]["kind"] == 1
+                  and rows[0]["body"].partition("\n〔引用〕")[0].strip() == "/re")
+    if not group and settings["wake_timers"] and not re_command:
         wake_action.queue(peer,ident)
     if planned:
         deliver_plan(ident,peer,settings)
         return
     answer, kind, job_id = turn["answer"],turn["kind"],turn["send_id"]
-    moments_enabled = turn["scope"] == "direct" and settings.get("moments_mode","off") != "off"
+    moments_enabled = not re_command and turn["scope"] == "direct" and settings.get("moments_mode","off") != "off"
     voice_wire = turn["wire"] if kind == "voice" else None
     chosen = None
     if not answer:
@@ -624,6 +628,24 @@ def process(turn):
             return
         update(ident,phase="read")
         parts, lines, sources = input_parts(rows,settings,bound_key=bound_key)
+        replay = None
+        if re_command:
+            quoted = rows[0]["body"].partition("\n〔引用〕")[2].strip()
+            with st.database() as db:
+                candidates = db.execute("""SELECT COALESCE(r.original_id,t.id) AS id,t.input FROM turns t
+                    LEFT JOIN reply_redos r ON r.turn_id=t.id
+                    WHERE t.peer=? AND t.scope='direct' AND t.status='accepted'
+                    AND t.rowid < (SELECT rowid FROM turns WHERE id=?)
+                    AND (t.answer=? OR EXISTS (SELECT 1 FROM turn_actions a
+                        WHERE a.turn_id=t.id AND a.status='accepted' AND a.kind='text' AND a.answer=?))
+                    LIMIT 2""", (peer, ident, quoted, quoted)).fetchall() if quoted else []
+            if len(candidates) == 1 and candidates[0]["input"]:
+                replay = candidates[0]["id"]
+                with st.database() as db:
+                    db.execute("INSERT OR IGNORE INTO reply_redos VALUES (?,?)", (ident, replay))
+                lines = [candidates[0]["input"]]
+                parts = lines[0]
+                sources = ["微信文字"]
         message_at = max((row["stamp"] for row in rows), default=0)
         explicit_moments = moments_enabled and moments_daily.requested(lines)
         moments_worker = (moments_daily.launch(peer, message_at)
@@ -631,7 +653,10 @@ def process(turn):
                           else None)
         # In a group “send a voice note” may have been addressed to another member.
         # Only the assistant's own decision can trigger a group send.
-        kind, literal = ("text", "") if group else mode_for(lines)
+        if re_command:
+            kind, literal = "text", "" if replay else "请引用一条能找到的文字回复再发 /re。"
+        else:
+            kind, literal = ("text", "") if group else mode_for(lines)
         if kind=="call":
             dispatch_call(ident,peer,lines)
             return
@@ -647,10 +672,10 @@ def process(turn):
             answer = literal
         else:
             update(ident,phase="model")
-            vision = any(p["type"] == "image_url" for p in parts)
+            vision = isinstance(parts,list) and any(p["type"] == "image_url" for p in parts)
             ensure_group_open(peer,ident)
-            memory = serein_memory.recall(ident,peer,lines) if turn["scope"]=="direct" else None
-            messages=reply_messages(settings,peer,ident,parts,sources,group=group,bound_key=bound_key,memory=memory)
+            memory = serein_memory.recall(ident,peer,lines) if turn["scope"]=="direct" and not re_command else None
+            messages=reply_messages(settings,peer,replay or ident,parts,sources,group=group,bound_key=bound_key,memory=memory)
             moment_context = moments_daily.recent_context(peer, ident) if moments_enabled and not explicit_moments else None
             if moment_context:
                 messages = conversation_prompt.with_chat_note(messages, moment_context)
@@ -678,7 +703,7 @@ def process(turn):
                 return reply_actions.take_wake(result)
 
             def set_wake(minutes):
-                return minutes and not group and settings["wake_timers"] and wake_action.queue(peer,ident,minutes)
+                return minutes and not group and not re_command and settings["wake_timers"] and wake_action.queue(peer,ident,minutes)
 
             note = VOICE_REQUEST_NOTE if kind=="voice" else None
             if natural:
@@ -704,7 +729,7 @@ def process(turn):
                     raise ValueError("回复与当前可用的微信语音功能矛盾，正在重新生成")
             plan=reply_actions.parse(answer)
             if plan and plan[0][0]=="call":
-                if allows_model_call(lines):
+                if not re_command and allows_model_call(lines):
                     set_wake(minutes)
                     dispatch_call(ident,peer,lines)
                     return
