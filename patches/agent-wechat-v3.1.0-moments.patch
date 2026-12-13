@@ -11,7 +11,7 @@ index 0aec484116734dccead16e25aede4be1c0b5eb11..7782e02ed4999eb6f5f4a08385b914cb
  fn wechat_profile::ProfileReader::cached_image | fn(&self, id: &wechat_profile::model::SourceMessageId, quality: wechat_profile::model::ImageQuality) -> wechat_profile::Result<wechat_profile::model::CachedImage> | Resolve one exact local message through its advertised original hash and hardlink namespace. Ambiguous groups are rejected. Standard/Thumbnail require the exact resource basename/type/status/encoded-size join. A suffix alone is not a quality proof; Original also requires the XML content MD5.
  fn wechat_profile::ProfileReader::cached_voice | fn(&self, database: &str, chat: &str, local_id: &str, server_id: core::option::Option<&str>) -> wechat_profile::Result<wechat_profile::model::CachedBytes> | Read one exact cached voice record. The supplied media-shard namespace is explicit; its Name2Id is not interchangeable with the message shard.
 diff --git a/interfaces/http/openapi.json b/interfaces/http/openapi.json
-index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..044eeef0819898ac2af61d9c798fff511ecebf5f 100644
+index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..4edc7a906d2b368fa0fea4da0652bba6f26c402c 100644
 --- a/interfaces/http/openapi.json
 +++ b/interfaces/http/openapi.json
 @@ -891,6 +891,183 @@
@@ -101,17 +101,17 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..044eeef0819898ac2af61d9c798fff51
 +            "type": "object"
 +          },
 +          {
-+            "description": "Returned by WeChat from this account's live feed.",
++            "description": "Returned by WeChat from the visible album or live feed.",
 +            "properties": {
 +              "items": {
-+                "description": "Identified posts from the requested author in the first matching page.",
++                "description": "Visible posts by the requested author, deduplicated by ID and sorted newest first.",
 +                "items": {
 +                  "$ref": "#/components/schemas/ContactMoment"
 +                },
 +                "type": "array"
 +              },
 +              "pagesRead": {
-+                "description": "Successfully decoded timeline pages, at most two.",
++                "description": "Successfully decoded album and feed pages, at most two.",
 +                "format": "uint",
 +                "minimum": 0,
 +                "type": "integer"
@@ -170,7 +170,7 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..044eeef0819898ac2af61d9c798fff51
 +        "description": "Options for reading one friend's Moments.",
 +        "properties": {
 +          "fresh": {
-+            "description": "Fetch a recent timeline window through the online account when true.",
++            "description": "Read the visible friend album and recent feed through the online account when true.",
 +            "type": [
 +              "boolean",
 +              "null"
@@ -425,7 +425,7 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..044eeef0819898ac2af61d9c798fff51
        "post": {
          "operationId": "refreshContact",
 diff --git a/interfaces/http/routes.txt b/interfaces/http/routes.txt
-index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..15aa91d5097de263f336a90c4e357256bfef0cd0 100644
+index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..2004ea920b0f48d2a5bc67c06ea529984272bfb7 100644
 --- a/interfaces/http/routes.txt
 +++ b/interfaces/http/routes.txt
 @@ -15,6 +15,10 @@ request CallTicketRequest.callId | string, nullable | Required when `socket` is
@@ -433,7 +433,7 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..15aa91d5097de263f336a90c4e357256
  request ContactLookupRequest | object, rejects unknown fields | Request to look up one or two contacts live on WeChat.
  request ContactLookupRequest.ids | array of string, required | One or two distinct contact IDs to look up.
 +request ContactMomentsQuery | object, rejects unknown fields | Options for reading one friend's Moments.
-+request ContactMomentsQuery.fresh | boolean, nullable | Fetch a recent timeline window through the online account when true.
++request ContactMomentsQuery.fresh | boolean, nullable | Read the visible friend album and recent feed through the online account when true.
 +request ContactMomentsQuery.latestPhotos | boolean, nullable | Include up to three image previews from the newest post in a live read. Requires media scope.
 +request ContactMomentsQuery.limit | integer, nullable, min 0, format uint | Maximum number of results (or cache rows inspected), from 1 to 20. Defaults to 10.
  request ContactMutationKeyQuery | object, rejects unknown fields | Original key for inspecting a contact mutation.
@@ -454,7 +454,7 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..15aa91d5097de263f336a90c4e357256
  response CallTicketResponse.socket | string, required, values control|media | Which calls WebSocket this ticket authorizes.
  response CallTicketResponse.ticket | string, required | Opaque single-use ticket to pass as `?ticket=` on the matching WebSocket URL. Do not log it.
 +response ContactMomentsPage | object | The source and coverage of a friend-Moments read. A cache never proves live visibility.
-+response ContactMomentsPage.pagesRead | integer, required, min 0, format uint, when source wechat | Successfully decoded timeline pages, at most two.
++response ContactMomentsPage.pagesRead | integer, required, min 0, format uint, when source wechat | Successfully decoded album and feed pages, at most two.
 +response ContactMomentsPage.source | string, required, values cacheUnavailable|wechat|profileCache | cacheUnavailable: This profile has never supplied a Moments cache; wechat: Returned by WeChat from this account's live feed; profileCache: Read from the account's existing profile
 +response ContactMomentsPage[profileCache].items | array of object, required, when source profileCache | Identified posts in unsigned timeline-ID order, newest IDs first.
 +response ContactMomentsPage[profileCache].items[] | object | One identified Moments post, excluding comments, local annotations and download credentials.
@@ -468,7 +468,7 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..15aa91d5097de263f336a90c4e357256
 +response ContactMomentsPage[profileCache].items[].media[].previewDataUrl | string, nullable | Preview bytes for the latest image post, supplied only on an explicit media request.
 +response ContactMomentsPage[profileCache].items[].text | string, required | The author's caption, empty for a media-only post.
 +response ContactMomentsPage[profileCache].unreadableCount | integer, required, min 0, format uint, when source profileCache | Rows in this window with missing, unsupported or inconsistent descriptions.
-+response ContactMomentsPage[wechat].items | array of object, required, when source wechat | Identified posts from the requested author in the first matching page.
++response ContactMomentsPage[wechat].items | array of object, required, when source wechat | Visible posts by the requested author, deduplicated by ID and sorted newest first.
 +response ContactMomentsPage[wechat].items[] | object | One identified Moments post, excluding comments, local annotations and download credentials.
 +response ContactMomentsPage[wechat].items[].authorId | string, required | WeChat username of the post's author.
 +response ContactMomentsPage[wechat].items[].createdAt | string, required | Publication time supplied by WeChat in RFC 3339 UTC.
@@ -590,7 +590,7 @@ index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..7c79cc99fff3aec30b6a116ccd747cdf
      State(app): State<App>,
      Extension(c): Extension<Claims>,
 diff --git a/packages/native-client-rust/crates/wechat-api/src/contracts.rs b/packages/native-client-rust/crates/wechat-api/src/contracts.rs
-index 31842239254b9cf80b7c9bb7d8f892a078b64c61..5e3ea6066b85df9e96bd6f4a474bfa8a54fd8f9b 100644
+index 31842239254b9cf80b7c9bb7d8f892a078b64c61..eb66bd3e8c3d26f1d0876a578a23700c834251fe 100644
 --- a/packages/native-client-rust/crates/wechat-api/src/contracts.rs
 +++ b/packages/native-client-rust/crates/wechat-api/src/contracts.rs
 @@ -814,6 +814,12 @@ pub fn typescript() -> String {
@@ -616,7 +616,7 @@ index 31842239254b9cf80b7c9bb7d8f892a078b64c61..5e3ea6066b85df9e96bd6f4a474bfa8a
 +pub struct ContactMomentsQuery {
 +    /// Maximum number of results (or cache rows inspected), from 1 to 20. Defaults to 10.
 +    pub limit: Option<usize>,
-+    /// Fetch a recent timeline window through the online account when true.
++    /// Read the visible friend album and recent feed through the online account when true.
 +    #[ts(optional)]
 +    pub fresh: Option<bool>,
 +    /// Include up to three image previews from the newest post in a live read. Requires media scope.
@@ -752,10 +752,10 @@ index f3702e9749151be0cf59902551f7fb70bedd0572..049978eefd0258e8112dfe76666aab70
  fn contact_details_and_pages_share_the_point_privacy_version() {
      let (_temp, core) = super::super::groups::tests::fixture();
 diff --git a/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs b/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs
-index a242dedba57bbeaf316bbff25aa93ead8bb8151a..1ba96d6a2a25df7d6a3cd4e3d1eb6a14ca7dd7ea 100644
+index a242dedba57bbeaf316bbff25aa93ead8bb8151a..f7f12894b2170f8ca0ae16d599cd6a5a59cf855b 100644
 --- a/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs
 +++ b/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs
-@@ -232,6 +232,99 @@ fn ordinary_privacy_contact(contact: &wechat_profile::Contact, own: &str) -> Res
+@@ -232,6 +232,120 @@ fn ordinary_privacy_contact(contact: &wechat_profile::Contact, own: &str) -> Res
  }
  
  impl Core {
@@ -793,36 +793,57 @@ index a242dedba57bbeaf316bbff25aa93ead8bb8151a..1ba96d6a2a25df7d6a3cd4e3d1eb6a14
 +            };
 +            (fence, self.native_account(account, options)?, version)
 +        };
-+        let mut cursor = 0;
 +        let mut unreadable_count = 0;
 +        let mut items = Vec::new();
 +        let mut pages_read = 0;
-+        for _ in 0..2 {
-+            let page = client
-+                .read_moments_page(username.to_owned(), cursor)
-+                .await?;
++        let mut seen = BTreeSet::new();
++        let mut cursor = 0;
++        for source in ["album", "feed", "older"] {
++            if source == "older" && (cursor == 0 || items.len() >= limit) {
++                break;
++            }
++            let result = if source == "album" {
++                client.read_friend_album(username.to_owned()).await
++            } else {
++                client.read_moments_page(username.to_owned(), cursor).await
++            };
++            let page = match result {
++                Ok(page) => page,
++                Err(error) => {
++                    eprintln!("Moments {source} unavailable");
++                    if source == "album" {
++                        continue;
++                    }
++                    if items.is_empty() {
++                        return Err(error);
++                    }
++                    break;
++                }
++            };
 +            pages_read += 1;
-+            let mut seen = BTreeSet::new();
++            let before = items.len();
 +            for row in &page.rows {
 +                match crate::moments::live_post(username, row) {
 +                    Some(item) if seen.insert(row.id) => items.push(item),
-+                    _ => unreadable_count += 1,
++                    Some(_) => (),
++                    None => unreadable_count += 1,
 +                }
 +            }
-+            let Some(next_cursor) = page.next_cursor else {
-+                break;
-+            };
-+            if !items.is_empty() {
-+                break;
++            eprintln!(
++                "Moments {source}: matching={} added={}",
++                page.rows.len(),
++                items.len() - before
++            );
++            if source == "feed" && pages_read == 1 {
++                cursor = page.next_cursor.unwrap_or_default();
 +            }
-+            cursor = next_cursor;
 +        }
++        items.sort_by(|a, b| {
++            b.created_at
++                .cmp(&a.created_at)
++                .then_with(|| b.id.parse::<u64>().ok().cmp(&a.id.parse::<u64>().ok()))
++        });
 +        if latest_photos {
-+            items.sort_by(|a, b| {
-+                b.created_at
-+                    .cmp(&a.created_at)
-+                    .then_with(|| b.id.parse::<u64>().ok().cmp(&a.id.parse::<u64>().ok()))
-+            });
 +            if let Some(latest) = items.first_mut() {
 +                crate::moments::attach_photo_previews(latest).await;
 +            }
@@ -874,7 +895,7 @@ index ea319691b2c7c021fd3ee487e0d2120dbe2ed964..70bd7f38a2b23b5c58e22f1ce2438b8b
  pub use mention_send::{TextMentionPosition, TextMentions};
 diff --git a/packages/native-client-rust/crates/wechat-core/src/moments.rs b/packages/native-client-rust/crates/wechat-core/src/moments.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..db1d70e91a85e432d3a0996cad55e3ceed91b9f7
+index 0000000000000000000000000000000000000000..990eda34e397f89d8092f46fabc398218cc018dd
 --- /dev/null
 +++ b/packages/native-client-rust/crates/wechat-core/src/moments.rs
 @@ -0,0 +1,513 @@
@@ -1002,11 +1023,11 @@ index 0000000000000000000000000000000000000000..db1d70e91a85e432d3a0996cad55e3ce
 +pub enum ContactMomentsPage {
 +    /// This profile has never supplied a Moments cache.
 +    CacheUnavailable,
-+    /// Returned by WeChat from this account's live feed.
++    /// Returned by WeChat from the visible album or live feed.
 +    Wechat {
-+        /// Identified posts from the requested author in the first matching page.
++        /// Visible posts by the requested author, deduplicated by ID and sorted newest first.
 +        items: Vec<ContactMoment>,
-+        /// Successfully decoded timeline pages, at most two.
++        /// Successfully decoded album and feed pages, at most two.
 +        #[serde(rename = "pagesRead")]
 +        pages_read: usize,
 +        /// Author-matched rows with missing or inconsistent post content.
@@ -1583,10 +1604,10 @@ index 266107105e324c4c72a6b4dfb39602f42413e1f5..0e6f031fea381aaa38a850691dcf0078
  fn latest_messages_matches_history_order_and_each_shards_sender_namespace() {
      let d = fixture();
 diff --git a/packages/native-client-rust/crates/wechat-protocol/src/account_operations.rs b/packages/native-client-rust/crates/wechat-protocol/src/account_operations.rs
-index d3c3c686eaa77715fa252b0dd8d1614e40ce03cd..c8706a1d50b2360e6f195b6905914de44efdb5bb 100644
+index d3c3c686eaa77715fa252b0dd8d1614e40ce03cd..50f58725e606ba10ff28fed69ce532889dabe13d 100644
 --- a/packages/native-client-rust/crates/wechat-protocol/src/account_operations.rs
 +++ b/packages/native-client-rust/crates/wechat-protocol/src/account_operations.rs
-@@ -3,6 +3,86 @@ use super::*;
+@@ -3,6 +3,102 @@ use super::*;
  use crate::transport::{MaybeSend, MaybeSync};
  
  impl NativeClient {
@@ -1646,6 +1667,22 @@ index d3c3c686eaa77715fa252b0dd8d1614e40ce03cd..c8706a1d50b2360e6f195b6905914de4
 +                ))
 +            },
 +            move |_, reply| crate::moments::reaction_status(&reply),
++        )
++        .await
++    }
++
++    /// Read the exact friend's visible album under the existing login.
++    pub async fn read_friend_album(&self, author: String) -> Result<crate::moments::TimelinePage> {
++        let friend = author.clone();
++        self.account_single_rpc(
++            move |state| {
++                Ok((
++                    212,
++                    Cow::Borrowed("/cgi-bin/micromsg-bin/mmsnsuserpage"),
++                    crate::moments::album_request(state, &friend)?,
++                ))
++            },
++            move |_, reply| crate::moments::decode_posts(&reply, &author, 0, true),
 +        )
 +        .await
 +    }
@@ -1899,10 +1936,10 @@ index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fc
              if let Some(code) = expected {
 diff --git a/packages/native-client-rust/crates/wechat-protocol/src/moments.rs b/packages/native-client-rust/crates/wechat-protocol/src/moments.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..af37e19de68f8aa1bcad21114ee5668602252ac6
+index 0000000000000000000000000000000000000000..1111dd802f9677de9f49834b2246eb76b4789846
 --- /dev/null
 +++ b/packages/native-client-rust/crates/wechat-protocol/src/moments.rs
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,312 @@
 +//! Read the signed-in account's visible Moments and act on one exact post.
 +use crate::protobuf as p;
 +use anyhow::{ensure, Result};
@@ -2028,16 +2065,65 @@ index 0000000000000000000000000000000000000000..af37e19de68f8aa1bcad21114ee56686
 +    })
 +}
 +
++pub(crate) fn album_request(state: &crate::AccountState, author: &str) -> Result<Vec<u8>> {
++    ensure!(!author.is_empty(), "Missing Moments author");
++    let base = crate::wire::base_request(&state.device, state.uin, 0)?;
++    p::message(&[
++        p::bytes(1, &base),
++        p::bytes(2, b""),
++        p::bytes(3, author.as_bytes()),
++        p::uint(4, 0),
++        p::uint(5, 0),
++        p::uint(6, 0),
++        p::uint(7, 0),
++        p::uint(9, 0),
++    ])
++}
++
 +pub(crate) fn request(state: &crate::AccountState, cursor: u64) -> Result<Vec<u8>> {
 +    let base = crate::wire::base_request(&state.device, state.uin, 0)?;
-+    p::message(&[p::bytes(1, &base), p::uint(3, cursor), p::uint(4, 0)])
++    let mut parts = vec![p::bytes(1, &base)];
++    if cursor == 0 {
++        parts.push(p::bytes(2, b""));
++    }
++    parts.extend([
++        p::uint(3, cursor),
++        p::uint(4, 0),
++        p::uint(5, 0),
++        p::uint(6, 0),
++        p::bytes(7, &p::buffer(&[])),
++        p::uint(8, 0),
++        p::uint(11, 0),
++        p::uint(13, 0),
++        p::uint(14, u64::from(cursor == 0)),
++        p::uint(15, 0),
++        p::uint(16, 0),
++        p::bytes(29, &p::buffer(&[])),
++    ]);
++    p::message(&parts)
 +}
 +
 +pub(crate) fn decode_page(reply: &[u8], author: &str, cursor: u64) -> Result<TimelinePage> {
++    decode_posts(reply, author, cursor, false)
++}
++
++pub(crate) fn decode_posts(
++    reply: &[u8],
++    author: &str,
++    cursor: u64,
++    album: bool,
++) -> Result<TimelinePage> {
 +    ensure!(reply.len() <= MAX_REPLY_BYTES, "Moments reply too large");
 +    let fields = p::decode(reply)?;
 +    let status = p::base_code(&fields)?;
-+    ensure!(status == 0, "Moments timeline returned {status}");
++    eprintln!(
++        "Moments page album={album} status={status} objects={}",
++        fields.iter().filter(|f| f.number == 4).count()
++    );
++    ensure!(
++        status == 0 || (album && matches!(status, 202 | 203 | 207 | 2001..=2005)),
++        "Moments page returned {status}"
++    );
 +
 +    let mut rows = Vec::new();
 +    let mut next_cursor = None;
@@ -2064,6 +2150,7 @@ index 0000000000000000000000000000000000000000..af37e19de68f8aa1bcad21114ee56686
 +            None => 0,
 +            _ => anyhow::bail!("Invalid Moments timestamp"),
 +        };
++
 +        rows.push(TimelineRow {
 +            id,
 +            created_at,
@@ -2143,6 +2230,20 @@ index 0000000000000000000000000000000000000000..af37e19de68f8aa1bcad21114ee56686
 +        ])
 +        .unwrap();
 +        let page = decode_page(&reply, "friend", 500).unwrap();
++        // Album end and limited-page statuses may still carry visible posts.
++        for code in [0, 202, 203, 207, 2001, 2002, 2003, 2004, 2005] {
++            let album = p::message(&[
++                p::bytes(1, &p::int32(1, code)),
++                object(500, b"friend"),
++                object(499, b"other"),
++            ])
++            .unwrap();
++            let visible = decode_posts(&album, "friend", 0, true).unwrap();
++            assert_eq!(visible.rows.len(), 1);
++            assert_eq!(visible.rows[0].id, 500);
++            assert_eq!(decode_page(&album, "friend", 0).is_ok(), code == 0);
++        }
++        assert!(decode_posts(&p::bytes(1, &p::int32(1, -13)), "friend", 0, true).is_err());
 +        assert_eq!(page.next_cursor, Some(498));
 +        assert_eq!(page.rows.len(), 1);
 +        assert_eq!(page.rows[0].id, 499);
@@ -2194,7 +2295,7 @@ index dde40b9088b6523d07053b53dd50e1c037652806..10f2628a4dd44cb23eb168cffa2f9302
    groupMembers(accountId: string, roomId: string, options?: string | NativeListOptions, signal?: AbortSignal): Promise<NativePage<NativeGroupMember>> { return this.request(`v1/accounts/${id(accountId)}/groups/${id(roomId)}/members${listQuery(options)}`, { signal }); }
    groupMember(accountId: string, roomId: string, username: string, signal?: AbortSignal): Promise<NativeGroupMemberLookup> { return this.request(`v1/accounts/${id(accountId)}/groups/${id(roomId)}/members/${id(username)}`, { signal }); }
 diff --git a/packages/shared/src/native.generated.ts b/packages/shared/src/native.generated.ts
-index 1db9dfbd50d62d295517a7e0f7319306db17e8ae..8783ab6a7c893c4a795c3e82f9acbe3fbcd3afa5 100644
+index 1db9dfbd50d62d295517a7e0f7319306db17e8ae..9d21ae93666f49d16191383467679f296472b2e8 100644
 --- a/packages/shared/src/native.generated.ts
 +++ b/packages/shared/src/native.generated.ts
 @@ -1873,6 +1873,88 @@ limit: number | null,
@@ -2207,7 +2308,7 @@ index 1db9dfbd50d62d295517a7e0f7319306db17e8ae..8783ab6a7c893c4a795c3e82f9acbe3f
 + */
 +limit: number | null,
 +/**
-+ * Fetch a recent timeline window through the online account when true.
++ * Read the visible friend album and recent feed through the online account when true.
 + */
 +fresh?: boolean,
 +/**
@@ -2250,11 +2351,11 @@ index 1db9dfbd50d62d295517a7e0f7319306db17e8ae..8783ab6a7c893c4a795c3e82f9acbe3f
 +media: Array<ContactMomentMedia>, };
 +export type ContactMomentsPage = { "source": "cacheUnavailable" } | { "source": "wechat",
 +/**
-+ * Identified posts from the requested author in the first matching page.
++ * Visible posts by the requested author, deduplicated by ID and sorted newest first.
 + */
 +items: Array<ContactMoment>,
 +/**
-+ * Successfully decoded timeline pages, at most two.
++ * Successfully decoded album and feed pages, at most two.
 + */
 +pagesRead: number,
 +/**
