@@ -144,3 +144,33 @@ class MomentsTest(TestCase):
         self.assertEqual(1,len(posts))
         self.assertEqual([],photos)
         self.assertEqual(2,wx.call_count)
+
+    def test_daily_image_context_and_reaction_are_bound_and_deduplicated(self):
+        post = self.post("5",-12)
+        post.update(text="",media=[{"mediaType":2,"previewDataUrl":PHOTO}])
+        day = "2026-01-06"
+        with st.database() as db:
+            st.put(db,"profile",{"moments_mode":"auto","moments_daily_photos":True,
+                                  "vision_model":"vision","vision_service":"test"})
+            st.put(db,"moments_daily",{"peer":"friend","day":day})
+            db.execute("INSERT INTO turns(id,peer,scope,status) VALUES ('start','friend','direct','accepted')")
+        sent=[]
+        def native(path,*args,**kwargs):
+            if not path:return {"authenticated":True,"ownUsername":"owner"}
+            if "latestPhotos=true" in path:return {"source":"wechat","items":[post,post]}
+            sent.append(path)
+            return {"state":"verified"}
+        with (patch.object(moments_daily,"wx",side_effect=native),
+              patch.object(moments_daily,"TOKEN_PATH",self.token),
+              patch.object(moments_daily.providers,"chat",side_effect=["绿叶",'{"like":true,"comment":""}']) as chat):
+            for _ in range(2):
+                moments_daily.visit("friend","auto",day,self.now-120,self.now)
+            self.assertEqual(chat.call_count,2)
+            self.assertEqual(len(sent),1)
+            self.assertIn("绿叶",chat.call_args.args[1][-1]["content"])
+            with st.database() as db:
+                db.execute("INSERT INTO turns(id,peer,scope,status) VALUES ('next','friend','direct','accepted')")
+            note=moments_daily.recent_context("friend","next")
+            self.assertIn("绿叶",note)
+            self.assertNotIn(PHOTO,note)
+            self.assertIsNone(moments_daily.recent_context("other","next"))

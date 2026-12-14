@@ -42,6 +42,9 @@
     <option value="auto">读取并由助手决定点赞或评论</option>
   </select></label>
   <p>每天第一次收到已绑定好友的私聊时查一次。聊天提到相关动态时可按需引用。</p>
+  <div class="row space"><label for="momentsDailyPhotos">后台识别新动态配图</label>
+    <input class="switch" id="momentsDailyPhotos" name="moments_daily_photos" type="checkbox" role="switch"></div>
+  <p>当天首次私聊发现新动态时，把最新一条的预览图交给识图服务。新动态正文和画面要点可在随后 5 轮私聊中使用。</p>
   <div class="row space"><label for="momentsPhotos">私聊按需识图</label>
     <input class="switch" id="momentsPhotos" name="moments_photos" type="checkbox" role="switch" aria-describedby="momentsPhotosHelp"></div>
   <p id="momentsPhotosHelp">查动态时将最新一条的预览图交给已配置的识图服务。正文和画面要点可接着聊 5 轮。</p>
