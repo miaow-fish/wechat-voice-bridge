@@ -95,13 +95,50 @@ def _bubble_blocks(text):
         i += 1
 
 
+def _action_bubbles(block):
+    """Give each sentence its own pair of parentheses, including short actions."""
+    body = block.strip()
+    while body.startswith(("(", "（")) and body.endswith((")", "）")):
+        depth = 0
+        for pos, char in enumerate(body):
+            depth += (char in "(（") - (char in ")）")
+            if not depth:
+                break
+        if pos != len(body) - 1:
+            break
+        body = body[1:-1].strip()
+    if not body:
+        return [block]
+    result = []
+    start = depth = 0
+    for match in re.finditer(BOUNDARIES.pattern + r"|[()（）\n]", body):
+        token = match[0]
+        if token in "(（":
+            depth += 1
+        elif token in ")）":
+            depth -= 1
+        elif not depth and (match.lastgroup == "end" or token == "\n"):
+            part = body[start:match.end()].strip()
+            if part:
+                result.append("（" + part + "）")
+            start = match.end()
+    if body[start:].strip():
+        result.append("（" + body[start:].strip() + "）")
+    return result
+
+
 def text_bubbles(text):
     text=text.strip()
     if STRUCTURED.search(text):
         return [text]
     bubbles=[]
+    has_actions = False
     for line, grouped in _bubble_blocks(text):
-        if grouped or len(line)<=24:
+        if grouped:
+            has_actions = True
+            bubbles.extend(_action_bubbles(line))
+            continue
+        if len(line)<=24:
             bubbles.append(line)
             continue
         start=0
@@ -112,7 +149,7 @@ def text_bubbles(text):
         if line[start:].strip():
             bubbles.append(line[start:].strip())
     # Keep all the words of unusually long answers without flooding the chat.
-    return bubbles[:5]+["\n".join(bubbles[5:])] if len(bubbles)>6 else bubbles
+    return bubbles[:5]+["\n".join(bubbles[5:])] if not has_actions and len(bubbles)>6 else bubbles
 
 
 def check_media_format(text, *, split=False):
