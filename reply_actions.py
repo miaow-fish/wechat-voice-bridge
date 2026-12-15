@@ -72,16 +72,36 @@ BOUNDARIES = re.compile(
 )
 
 
+def _bubble_blocks(text):
+    """Keep standalone parenthesized passages intact, including nested lines."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    i = 0
+    while i < len(lines):
+        if lines[i].startswith(("(", "（")):
+            depth = 0
+            for j in range(i, len(lines)):
+                line = lines[j]
+                depth += line.count("(") + line.count("（") - line.count(")") - line.count("）")
+                if depth <= 0:
+                    break
+            if depth == 0 and line.endswith((")", "）")):
+                # Preserve paragraph breaks, but attach delimiters to their text.
+                block = "\n".join(lines[i:j+1])
+                block = re.sub(r"(?<=[(（])\n|\n(?=[)）])", "", block)
+                yield block, True
+                i = j + 1
+                continue
+        yield lines[i], False
+        i += 1
+
+
 def text_bubbles(text):
     text=text.strip()
     if STRUCTURED.search(text):
         return [text]
     bubbles=[]
-    for raw in text.splitlines():
-        line=raw.strip()
-        if not line:
-            continue
-        if len(line)<=24:
+    for line, grouped in _bubble_blocks(text):
+        if grouped or len(line)<=24:
             bubbles.append(line)
             continue
         start=0
