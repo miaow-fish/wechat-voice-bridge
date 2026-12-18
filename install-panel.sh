@@ -47,6 +47,11 @@ systemctl enable --now "$unit"
 for attempt in {1..15}; do
     if curl --noproxy '*' -fsS --max-time 3 -o /dev/null http://127.0.0.1:28222/api/state; then
         echo "WeChat channel panel ready on 127.0.0.1:28222"
+        if LC_ALL=C grep -aFq moments-react "$prefix/bin/wx"; then
+            exec 9>&-
+            exec bash install-moments-token.sh
+        fi
+        echo "普通版已跳过朋友圈。需要时在项目目录运行 bash install-moments.sh"
         exit 0
     fi
     sleep 1

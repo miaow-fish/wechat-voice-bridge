@@ -309,6 +309,7 @@ function renderAssets(){
   }
 }
 function applyState(s,force=false,discard=[]){
+  el("momentsHelp").hidden=!!s.moments_ready;
   const changes=cfg?changedSettings():{};
   for(const key of discard)delete changes[key];
   const updated=JSON.stringify(s.settings)!==JSON.stringify(baseline);

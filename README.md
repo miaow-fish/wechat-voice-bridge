@@ -42,7 +42,17 @@
 
 准备一台使用 systemd 的 **Ubuntu 24.04 x86-64 VPS**、一个能扫码的助手号和一个日常聊天号。先配聊天模型就能试文字。中文听写建议先用讯飞流式听写，官方给新用户默认每天 500 次免费测试调用。回复的声音可用 ElevenLabs，填自己的合成模型和 Voice ID。各服务分别按自己的账号和套餐使用。[讯飞听写免费额度](https://www.xfyun.cn/service/voicedictation)
 
-**在 VPS 上安装**
+**需要朋友圈的朋友直接用这一组命令**。全新安装会同时装好聊天、工作台和朋友圈互动凭据。编译需要较多时间和内存，小内存机器可以参考[异机编译](docs/moments.md#编译扩展版)。
+
+~~~sh
+git clone https://github.com/miaow-fish/wechat-voice-bridge.git
+cd wechat-voice-bridge
+bash install-moments.sh
+~~~
+
+已有工作台或看到「请先安装朋友圈互动凭据」时，在最新版项目目录只执行最后一行。升级可能重启微信服务，请避开通话和发送消息。完成后刷新工作台，在「微信连接 → 朋友圈」自行开启互动。
+
+**普通版安装（不含朋友圈）**
 
 ~~~sh
 sudo apt-get update

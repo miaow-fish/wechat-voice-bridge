@@ -134,7 +134,7 @@ def save_profile(data):
         if cfg["moments_mode"] not in moments_daily.MODES:
             raise ValueError("朋友圈模式无效")
         if "moments_mode" in data and cfg["moments_mode"] == "auto" and not moments_daily.TOKEN_PATH.is_file():
-            raise ValueError("请先安装朋友圈互动凭据")
+            raise ValueError("请在 VPS 项目目录运行 bash install-moments.sh，完成后刷新。暂时不用互动可选关闭。")
         library=st.get(db,"library",{})
         if "memory_url" in data and "memory_id" not in data: cfg["memory_id"]=""
         for kind,field in (("persona","persona"),("worldbook","worldbook"),("memory","memory_url")):
@@ -219,7 +219,7 @@ def state():
         if "states" not in call:
             call=st.get(db,"last_call",call)
         own = acct.get("ownUsername")
-        return {"logged": bool(acct.get("authenticated")), "paired": bool(st.get(db, "peer")),
+        return {"moments_ready": moments_daily.TOKEN_PATH.is_file(), "logged": bool(acct.get("authenticated")), "paired": bool(st.get(db, "peer")),
                 "group_account":sha256(own.encode()).hexdigest()[:16] if own and acct.get("authenticated") else None,
                 "paircode":pair.get("code") if acct.get("authenticated") and not st.get(db,"peer") and pair.get("expires",0)>time.time() else None,
                 "key": public_key(db), "models":st.get(db, "models", []), "settings":st.profile(db),
