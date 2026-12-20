@@ -1,5 +1,7 @@
 # WeChat Voice Bridge
 
+**[MIT-NC · 仅限非商业用途](LICENSE)**　个人自用、非商业修改与分享免费。商用须事先取得书面授权。
+
 在自己的 Linux VPS 上，把一个普通微信号接到聊天模型。助手号扫码一次，可以同时和绑定的好友私聊、在指定的微信群里参与聊天，收发文字、语音条和表情包。好友私聊还支持双向微信语音电话。微信连接使用 [Agent WeChat 3.1.0](https://github.com/thisnick/agent-wechat/tree/v3.1.0)。
 
 可选的朋友圈扩展复用这份微信登录。开启后，每天第一次收到已绑定好友的私聊时读取一次。聊天提到相关动态时可按需读取和识图，识图要点可接着聊 5 轮。还可以让助手在发现新帖后自行决定点赞或评论。[朋友圈安装和用法](docs/moments.md)
@@ -89,4 +91,8 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:28227:127.0.0.1:28222 user@your-
 
 微信登录、API 凭据、聊天记录和表情缓存在部署者的 VPS 上。可选的 [Serein 连接器](docs/serein.md) 可以把绑定私聊的原话归档到自己的记忆库，并在私聊时召回相关往事。聊天内容会发给你选的模型服务。启用云端识图、听写或语音合成时，对应服务会收到待识别的图片、待转写的音频或待朗读的文字。管理页和账号接口默认仅监听 VPS 的回环地址。
 
-本项目使用 [MIT 许可证](LICENSE)。微信账号连接与通话媒体由上游提供。默认原生程序从上游发行页下载，附带组件依各自的许可使用。[Agent WeChat 发行页](https://github.com/thisnick/agent-wechat/releases/tag/v3.1.0) · [上游许可证](https://github.com/thisnick/agent-wechat/blob/v3.1.0/LICENSE)
+自本次变更起，项目自有代码及文档采用项目定制的 [MIT-NC 非商业许可证](LICENSE)。分发副本或实质性部分时请保留版权声明和完整许可。收费代部署、付费托管、集成进商业产品或服务等用途须事先取得相关权利人的书面授权。
+
+项目公开源码。由于限制商业用途，本许可不符合 OSI 的开源定义。[此前按 MIT 发布的版本](https://github.com/miaow-fish/wechat-voice-bridge/blob/25300544c3876f27cca6274495318b62edd2a338/LICENSE) 保留原授权。第三方代码和组件继续遵循各自的许可。
+
+微信账号连接与通话媒体由上游提供。默认原生程序从上游发行页下载，附带组件依各自的许可使用。[Agent WeChat 发行页](https://github.com/thisnick/agent-wechat/releases/tag/v3.1.0) · [上游许可证](https://github.com/thisnick/agent-wechat/blob/v3.1.0/LICENSE)
