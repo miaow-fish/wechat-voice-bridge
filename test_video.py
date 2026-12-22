@@ -64,3 +64,18 @@ class VideoTest(unittest.TestCase):
         self.assertEqual(parts[1]["type"],"image_url")
         self.assertEqual(lines,["〔微信视频号〕"])
         self.assertEqual(sources,["微信视频"])
+
+class MomentVideoTest(unittest.TestCase):
+    def test_clip_and_cover(self):
+        import base64, moments_daily
+        VideoTest.setUpClass()
+        def parts(mime, data):
+            url = "data:"+mime+";base64,"+base64.b64encode(data).decode()
+            return moments_daily.photo_parts([{"mediaType":6,"previewDataUrl":url}], {"asr":"enabled"})
+        with patch.object(video_input.providers,"recognize_pcm",return_value="测试对白") as speech:
+            result = parts("video/mp4",VideoTest.video)
+            self.assertEqual(sum(p["type"]=="image_url" for p in result),2)
+            self.assertIn("测试对白",result[0]["text"])
+            speech.assert_called_once()
+        self.assertIn("仅视频封面",parts("image/jpeg",VideoTest.cover)[0]["text"])
+        self.assertEqual([],parts("video/mp4",b"invalid"))

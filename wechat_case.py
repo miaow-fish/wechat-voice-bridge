@@ -30,6 +30,8 @@ def wx(path="", data=None, idem=None, *, binary=False, max_bytes=LIMIT, credenti
         headers["Idempotency-Key"] = idem
     req = Request(HOST + SCOPE + path, headers=headers,
                   data=None if data is None else json.dumps(data).encode())
+    if "/moments?" in path and path.endswith("&latestPhotos=true") and max_bytes == LIMIT:
+        max_bytes = 46 * 1024 * 1024
     with HTTP.open(req, timeout=20) as response:
         result = response.read(max_bytes + 1)
     if len(result) > max_bytes:

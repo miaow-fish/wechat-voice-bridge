@@ -54,14 +54,14 @@ def ffmpeg(path, *args, seek=None):
     ).stdout
 
 
-def read(message_id, name, settings, budget, *, transcript=None):
+def read(message_id, name, settings, budget, *, transcript=None, clip=None):
     """Return text, image parts, bytes sent to vision, and the speech result."""
     images = []
     used = 0
     notes = [name]
     audio = b""
     try:
-        video = media(message_id,("normal","original"),max_bytes=MAX_BYTES,kind="video")
+        video = clip if clip is not None else media(message_id,("normal","original"),max_bytes=MAX_BYTES,kind="video")
         with TemporaryDirectory(prefix="wechat-video-") as folder:
             path = Path(folder)/"clip.mp4"
             path.write_bytes(video)
@@ -100,7 +100,7 @@ def read(message_id, name, settings, budget, *, transcript=None):
         notes.append("本轮没有收到视频对白转写。")
     if images:
         notes.append(f"随附按时间排列的 {len(images)//2} 张实际视频抽帧。")
-    elif budget>0:
+    elif budget>0 and clip is None:
         try:
             cover = media(message_id,("thumbnail",))
             if len(cover)<=budget:

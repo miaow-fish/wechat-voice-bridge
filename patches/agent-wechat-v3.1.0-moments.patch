@@ -1,5 +1,5 @@
 diff --git a/interfaces/crates/wechat-profile.txt b/interfaces/crates/wechat-profile.txt
-index 0aec484116734dccead16e25aede4be1c0b5eb11..7782e02ed4999eb6f5f4a08385b914cb87add419 100644
+index 0aec484..7782e02 100644
 --- a/interfaces/crates/wechat-profile.txt
 +++ b/interfaces/crates/wechat-profile.txt
 @@ -432,6 +432,7 @@ fn wechat_profile::ProfileLocation::account_directory | fn(&self) -> &str | MISS
@@ -11,7 +11,7 @@ index 0aec484116734dccead16e25aede4be1c0b5eb11..7782e02ed4999eb6f5f4a08385b914cb
  fn wechat_profile::ProfileReader::cached_image | fn(&self, id: &wechat_profile::model::SourceMessageId, quality: wechat_profile::model::ImageQuality) -> wechat_profile::Result<wechat_profile::model::CachedImage> | Resolve one exact local message through its advertised original hash and hardlink namespace. Ambiguous groups are rejected. Standard/Thumbnail require the exact resource basename/type/status/encoded-size join. A suffix alone is not a quality proof; Original also requires the XML content MD5.
  fn wechat_profile::ProfileReader::cached_voice | fn(&self, database: &str, chat: &str, local_id: &str, server_id: core::option::Option<&str>) -> wechat_profile::Result<wechat_profile::model::CachedBytes> | Read one exact cached voice record. The supplied media-shard namespace is explicit; its Name2Id is not interchangeable with the message shard.
 diff --git a/interfaces/http/openapi.json b/interfaces/http/openapi.json
-index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..4edc7a906d2b368fa0fea4da0652bba6f26c402c 100644
+index bcb10fe..4edc7a9 100644
 --- a/interfaces/http/openapi.json
 +++ b/interfaces/http/openapi.json
 @@ -891,6 +891,183 @@
@@ -425,7 +425,7 @@ index bcb10fe6b0ca03b75e7ea923178cd3079343a72e..4edc7a906d2b368fa0fea4da0652bba6
        "post": {
          "operationId": "refreshContact",
 diff --git a/interfaces/http/routes.txt b/interfaces/http/routes.txt
-index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..2004ea920b0f48d2a5bc67c06ea529984272bfb7 100644
+index c39ca5b..2004ea9 100644
 --- a/interfaces/http/routes.txt
 +++ b/interfaces/http/routes.txt
 @@ -15,6 +15,10 @@ request CallTicketRequest.callId | string, nullable | Required when `socket` is
@@ -510,7 +510,7 @@ index c39ca5b45e399390a1bcfc4f7707ca4548fb0858..2004ea920b0f48d2a5bc67c06ea52998
  route POST /v1/accounts/{a}/custom-stickers | scope send, idempotency key required, request AddCustomStickerRequest, response MediaJob, status 202, sdk request AddCustomStickerRequest, sdk response MediaJob | Save a prepared or received sticker asynchronously without sending a message.
  route POST /v1/accounts/{a}/disconnect | scope login, response untyped | Close the connection to WeChat but keep the saved login trust.
 diff --git a/packages/native-client-rust/crates/wechat-api/src/actions.rs b/packages/native-client-rust/crates/wechat-api/src/actions.rs
-index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..7c79cc99fff3aec30b6a116ccd747cdf52d1f7fc 100644
+index 775b23d..7c79cc9 100644
 --- a/packages/native-client-rust/crates/wechat-api/src/actions.rs
 +++ b/packages/native-client-rust/crates/wechat-api/src/actions.rs
 @@ -28,6 +28,14 @@ pub(super) fn routes() -> Router<App> {
@@ -590,7 +590,7 @@ index 775b23da4b9837cc112fe1bdcac494ad2e2e77a4..7c79cc99fff3aec30b6a116ccd747cdf
      State(app): State<App>,
      Extension(c): Extension<Claims>,
 diff --git a/packages/native-client-rust/crates/wechat-api/src/contracts.rs b/packages/native-client-rust/crates/wechat-api/src/contracts.rs
-index 31842239254b9cf80b7c9bb7d8f892a078b64c61..eb66bd3e8c3d26f1d0876a578a23700c834251fe 100644
+index 3184223..eb66bd3 100644
 --- a/packages/native-client-rust/crates/wechat-api/src/contracts.rs
 +++ b/packages/native-client-rust/crates/wechat-api/src/contracts.rs
 @@ -814,6 +814,12 @@ pub fn typescript() -> String {
@@ -628,7 +628,7 @@ index 31842239254b9cf80b7c9bb7d8f892a078b64c61..eb66bd3e8c3d26f1d0876a578a23700c
  #[derive(Serialize, Deserialize, TS, schemars::JsonSchema, Default)]
  #[serde(rename_all = "camelCase", deny_unknown_fields)]
 diff --git a/packages/native-client-rust/crates/wechat-api/src/http_interface_tests.rs b/packages/native-client-rust/crates/wechat-api/src/http_interface_tests.rs
-index 9d00043576dd4b401fbade06882b0f88517db0a1..5aa000ec019b7f649a33ae179754b6cf91bd6549 100644
+index 9d00043..5aa000e 100644
 --- a/packages/native-client-rust/crates/wechat-api/src/http_interface_tests.rs
 +++ b/packages/native-client-rust/crates/wechat-api/src/http_interface_tests.rs
 @@ -106,6 +106,10 @@ payloads! {
@@ -651,7 +651,7 @@ index 9d00043576dd4b401fbade06882b0f88517db0a1..5aa000ec019b7f649a33ae179754b6cf
          "id" => {
              let before = path.split("/{id}").next().unwrap_or("");
 diff --git a/packages/native-client-rust/crates/wechat-api/src/http_route_table.rs b/packages/native-client-rust/crates/wechat-api/src/http_route_table.rs
-index 4b3d08a250b4cdae5d90bada6f87f2fab655fb51..177fe20ebae698e0abe093a8b42a9c2d320d52a1 100644
+index 4b3d08a..177fe20 100644
 --- a/packages/native-client-rust/crates/wechat-api/src/http_route_table.rs
 +++ b/packages/native-client-rust/crates/wechat-api/src/http_route_table.rs
 @@ -1300,6 +1300,34 @@ pub(crate) const ROUTES: &[Route] = &[
@@ -690,7 +690,7 @@ index 4b3d08a250b4cdae5d90bada6f87f2fab655fb51..177fe20ebae698e0abe093a8b42a9c2d
          method: "GET",
          path: "/v1/accounts/{a}/groups/{id}",
 diff --git a/packages/native-client-rust/crates/wechat-api/src/lib.rs b/packages/native-client-rust/crates/wechat-api/src/lib.rs
-index 43949ab317f710433c5e0c0314d95e737a292221..9fe46efaf81b8367ee06d1e871d9a8e8fe1c9eec 100644
+index 43949ab..9fe46ef 100644
 --- a/packages/native-client-rust/crates/wechat-api/src/lib.rs
 +++ b/packages/native-client-rust/crates/wechat-api/src/lib.rs
 @@ -211,6 +211,7 @@ impl From<anyhow::Error> for ApiError {
@@ -710,7 +710,7 @@ index 43949ab317f710433c5e0c0314d95e737a292221..9fe46efaf81b8367ee06d1e871d9a8e8
                  "POST",
                  "/v1/accounts/one/sends",
 diff --git a/packages/native-client-rust/crates/wechat-core/src/contact_privacy_tests.rs b/packages/native-client-rust/crates/wechat-core/src/contact_privacy_tests.rs
-index f3702e9749151be0cf59902551f7fb70bedd0572..049978eefd0258e8112dfe76666aab70d2e22c64 100644
+index f3702e9..049978e 100644
 --- a/packages/native-client-rust/crates/wechat-core/src/contact_privacy_tests.rs
 +++ b/packages/native-client-rust/crates/wechat-core/src/contact_privacy_tests.rs
 @@ -112,6 +112,37 @@ fn contact_privacy_optional_fields_preserve_existing_idempotency_inputs() {
@@ -752,7 +752,7 @@ index f3702e9749151be0cf59902551f7fb70bedd0572..049978eefd0258e8112dfe76666aab70
  fn contact_details_and_pages_share_the_point_privacy_version() {
      let (_temp, core) = super::super::groups::tests::fixture();
 diff --git a/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs b/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs
-index a242dedba57bbeaf316bbff25aa93ead8bb8151a..f7f12894b2170f8ca0ae16d599cd6a5a59cf855b 100644
+index a242ded..f7f1289 100644
 --- a/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs
 +++ b/packages/native-client-rust/crates/wechat-core/src/contact_requests.rs
 @@ -232,6 +232,120 @@ fn ordinary_privacy_contact(contact: &wechat_profile::Contact, own: &str) -> Res
@@ -877,7 +877,7 @@ index a242dedba57bbeaf316bbff25aa93ead8bb8151a..f7f12894b2170f8ca0ae16d599cd6a5a
      #[cfg(test)]
      pub(crate) fn contact_privacy(&self, account: &str, username: &str) -> Result<Value> {
 diff --git a/packages/native-client-rust/crates/wechat-core/src/lib.rs b/packages/native-client-rust/crates/wechat-core/src/lib.rs
-index ea319691b2c7c021fd3ee487e0d2120dbe2ed964..70bd7f38a2b23b5c58e22f1ce2438b8b5a8d15d7 100644
+index ea31969..70bd7f3 100644
 --- a/packages/native-client-rust/crates/wechat-core/src/lib.rs
 +++ b/packages/native-client-rust/crates/wechat-core/src/lib.rs
 @@ -9,7 +9,12 @@ mod forwarded;
@@ -895,13 +895,13 @@ index ea319691b2c7c021fd3ee487e0d2120dbe2ed964..70bd7f38a2b23b5c58e22f1ce2438b8b
  pub use mention_send::{TextMentionPosition, TextMentions};
 diff --git a/packages/native-client-rust/crates/wechat-core/src/moments.rs b/packages/native-client-rust/crates/wechat-core/src/moments.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..990eda34e397f89d8092f46fabc398218cc018dd
+index 0000000..54d1fd6
 --- /dev/null
 +++ b/packages/native-client-rust/crates/wechat-core/src/moments.rs
-@@ -0,0 +1,513 @@
+@@ -0,0 +1,525 @@
 +//! Display records from an account's retained or delivered friend Moments.
-+use anyhow::{ensure, Result};
-+use base64::{engine::general_purpose::STANDARD, Engine};
++use anyhow::{Result, ensure};
++use base64::{Engine, engine::general_purpose::STANDARD};
 +use chrono::{DateTime, SecondsFormat};
 +use roxmltree::{Document, Node, ParsingOptions};
 +use serde::{Deserialize, Serialize};
@@ -948,19 +948,27 @@ index 0000000000000000000000000000000000000000..990eda34e397f89d8092f46fabc39821
 +        .media
 +        .iter_mut()
 +        .enumerate()
-+        .filter(|(_, m)| m.media_type == Some(2))
++        .filter(|(_, m)| matches!(m.media_type, Some(2 | 6)))
 +        .take(3)
 +    {
 +        if let Some(sources) = media.photo_sources.take() {
++            let video = media.media_type == Some(6);
 +            jobs.spawn_blocking(move || {
-+                let preview = sources.0.into_iter().flatten().find_map(|source| {
++                let variants = if video { [1, 0] } else { [0, 1] };
++                let preview = variants.into_iter().find_map(|slot| {
++                    let source = sources.0[slot].as_ref()?;
++                    let clip = video && slot == 1;
 +                    let bytes = wechat_protocol::media::fetch_moment_photo(
 +                        &source.url,
 +                        source.token.as_deref(),
 +                        source.index.as_deref(),
 +                        source.key,
++                        clip,
 +                    )
 +                    .ok()?;
++                    if clip {
++                        return Some(format!("data:video/mp4;base64,{}", STANDARD.encode(bytes)));
++                    }
 +                    let image = wechat_protocol::media::inspect_image(&bytes).ok()?;
 +                    if !matches!(
 +                        image.content_type.as_str(),
@@ -1272,7 +1280,7 @@ index 0000000000000000000000000000000000000000..990eda34e397f89d8092f46fabc39821
 +                id,
 +                media_type,
 +                preview_data_url: None,
-+                photo_sources: (media_type == Some(2)).then(|| {
++                photo_sources: matches!(media_type, Some(2 | 6)).then(|| {
 +                    PhotoSources([photo_variant(node, "thumb"), photo_variant(node, "url")])
 +                }),
 +            });
@@ -1355,7 +1363,9 @@ index 0000000000000000000000000000000000000000..990eda34e397f89d8092f46fabc39821
 +
 +    #[test]
 +    fn reads_only_publication_fields_even_when_an_annotation_precedes_the_post() {
-+        let xml = format!("<SnsDataItem><LocalExtraInfo><username>other</username><contentDesc>comment</contentDesc></LocalExtraInfo><TimelineObject>{FIELDS}<contentDesc>  A &amp; B<![CDATA[<3]]>\n🌙</contentDesc></TimelineObject></SnsDataItem>");
++        let xml = format!(
++            "<SnsDataItem><LocalExtraInfo><username>other</username><contentDesc>comment</contentDesc></LocalExtraInfo><TimelineObject>{FIELDS}<contentDesc>  A &amp; B<![CDATA[<3]]>\n🌙</contentDesc></TimelineObject></SnsDataItem>"
++        );
 +        let item = post("friend", &xml).unwrap();
 +        assert_eq!(item.text, "  A & B<3\n🌙");
 +        assert_eq!(item.created_at, "2023-11-14T22:13:20Z");
@@ -1365,7 +1375,9 @@ index 0000000000000000000000000000000000000000..990eda34e397f89d8092f46fabc39821
 +
 +    #[test]
 +    fn media_only_keeps_order_and_ignores_signed_urls_in_attachments() {
-+        let xml = format!("<Timelineobject>{FIELDS}<Contentobject><mediaList><media><id>a</id><type>2</type><url>private</url></media><media><id>b</id><type>6</type></media></mediaList></Contentobject></Timelineobject>");
++        let xml = format!(
++            "<Timelineobject>{FIELDS}<Contentobject><mediaList><media><id>a</id><type>2</type><url>private</url></media><media><id>b</id><type>6</type></media></mediaList></Contentobject></Timelineobject>"
++        );
 +        let item = post("friend", &xml).unwrap();
 +        assert!(item.text.is_empty());
 +        assert_eq!(item.media[0].id, "a");
@@ -1413,7 +1425,7 @@ index 0000000000000000000000000000000000000000..990eda34e397f89d8092f46fabc39821
 +    }
 +}
 diff --git a/packages/native-client-rust/crates/wechat-media/src/channels.rs b/packages/native-client-rust/crates/wechat-media/src/channels.rs
-index ba63606dc51785a240a9ce52ccebcacb18d2a980..6af28060dfb5c3e85ecf005f2b84f1c2bd68360a 100644
+index ba63606..6af2806 100644
 --- a/packages/native-client-rust/crates/wechat-media/src/channels.rs
 +++ b/packages/native-client-rust/crates/wechat-media/src/channels.rs
 @@ -71,6 +71,23 @@ fn mix(v: &mut [u64; 8]) {
@@ -1473,7 +1485,7 @@ index ba63606dc51785a240a9ce52ccebcacb18d2a980..6af28060dfb5c3e85ecf005f2b84f1c2
  
  /// XOR the part of `data` that overlaps the encrypted prefix.
 diff --git a/packages/native-client-rust/crates/wechat-profile/src/reader.rs b/packages/native-client-rust/crates/wechat-profile/src/reader.rs
-index 0045b35192bc21c8fa46860e2e26746d60c0a69e..9528fb7202a528390459067fdea398a8538050de 100644
+index 0045b35..9528fb7 100644
 --- a/packages/native-client-rust/crates/wechat-profile/src/reader.rs
 +++ b/packages/native-client-rust/crates/wechat-profile/src/reader.rs
 @@ -440,6 +440,62 @@ impl ProfileReader {
@@ -1540,7 +1552,7 @@ index 0045b35192bc21c8fa46860e2e26746d60c0a69e..9528fb7202a528390459067fdea398a8
          let n = limit(q.limit)?;
          let hash = query_hash("contacts", &q.search)?;
 diff --git a/packages/native-client-rust/crates/wechat-profile/src/schema.rs b/packages/native-client-rust/crates/wechat-profile/src/schema.rs
-index 924d9b02bf7406e7850df0d6dc7c6aa4c115449c..f51b244a376178e1d8093fbcd26deb98c7ec6911 100644
+index 924d9b0..f51b244 100644
 --- a/packages/native-client-rust/crates/wechat-profile/src/schema.rs
 +++ b/packages/native-client-rust/crates/wechat-profile/src/schema.rs
 @@ -193,6 +193,9 @@ pub(crate) fn inspect(c: &Connection, database: &str) -> Result<SchemaReport> {
@@ -1554,7 +1566,7 @@ index 924d9b02bf7406e7850df0d6dc7c6aa4c115449c..f51b244a376178e1d8093fbcd26deb98
          "contact",
          &[
 diff --git a/packages/native-client-rust/crates/wechat-profile/tests/profile.rs b/packages/native-client-rust/crates/wechat-profile/tests/profile.rs
-index 266107105e324c4c72a6b4dfb39602f42413e1f5..0e6f031fea381aaa38a850691dcf00784ca7b0a1 100644
+index 2661071..0e6f031 100644
 --- a/packages/native-client-rust/crates/wechat-profile/tests/profile.rs
 +++ b/packages/native-client-rust/crates/wechat-profile/tests/profile.rs
 @@ -51,6 +51,45 @@ fn reader(d: &Path) -> ProfileReader {
@@ -1604,7 +1616,7 @@ index 266107105e324c4c72a6b4dfb39602f42413e1f5..0e6f031fea381aaa38a850691dcf0078
  fn latest_messages_matches_history_order_and_each_shards_sender_namespace() {
      let d = fixture();
 diff --git a/packages/native-client-rust/crates/wechat-protocol/src/account_operations.rs b/packages/native-client-rust/crates/wechat-protocol/src/account_operations.rs
-index d3c3c686eaa77715fa252b0dd8d1614e40ce03cd..50f58725e606ba10ff28fed69ce532889dabe13d 100644
+index d3c3c68..50f5872 100644
 --- a/packages/native-client-rust/crates/wechat-protocol/src/account_operations.rs
 +++ b/packages/native-client-rust/crates/wechat-protocol/src/account_operations.rs
 @@ -3,6 +3,102 @@ use super::*;
@@ -1711,7 +1723,7 @@ index d3c3c686eaa77715fa252b0dd8d1614e40ce03cd..50f58725e606ba10ff28fed69ce53288
      /// command retention, projection and committing the returned cursor.
      pub async fn sync(&self, cursor: &[u8]) -> Result<crate::SyncBatch> {
 diff --git a/packages/native-client-rust/crates/wechat-protocol/src/lib.rs b/packages/native-client-rust/crates/wechat-protocol/src/lib.rs
-index 22901cd4a5581f67a772a3259219e8a007c70803..10607b018adef775e2123b1e4575fbe9bf327b24 100644
+index 22901cd..10607b0 100644
 --- a/packages/native-client-rust/crates/wechat-protocol/src/lib.rs
 +++ b/packages/native-client-rust/crates/wechat-protocol/src/lib.rs
 @@ -94,6 +94,7 @@ pub mod file_upload;
@@ -1723,10 +1735,18 @@ index 22901cd4a5581f67a772a3259219e8a007c70803..10607b018adef775e2123b1e4575fbe9
  pub mod openim;
  pub use openim::{OpenImContact, OpenImServiceError};
 diff --git a/packages/native-client-rust/crates/wechat-protocol/src/link_thumbnail.rs b/packages/native-client-rust/crates/wechat-protocol/src/link_thumbnail.rs
-index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fcccdf7664 100644
+index 831a03c..3f6784b 100644
 --- a/packages/native-client-rust/crates/wechat-protocol/src/link_thumbnail.rs
 +++ b/packages/native-client-rust/crates/wechat-protocol/src/link_thumbnail.rs
-@@ -53,7 +53,81 @@ pub fn fetch_link_thumbnail(
+@@ -1,6 +1,6 @@
+ //! Fetch only a card's advertised thumbnail, without opening its target page.
+ use crate::transport::{HttpMethod, HttpRequest, HttpTransport};
+-use anyhow::{ensure, Result};
++use anyhow::{Result, ensure};
+ #[cfg(not(target_arch = "wasm32"))]
+ use std::{
+     io::Read,
+@@ -53,7 +53,107 @@ pub fn fetch_link_thumbnail(
          "link_thumbnail_dns_failed",
          "link_thumbnail_dns_not_public",
      )?;
@@ -1768,8 +1788,34 @@ index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fc
 +    token: Option<&str>,
 +    index: Option<&str>,
 +    key: Option<u64>,
++    video: bool,
 +) -> Result<Vec<u8>> {
-+    let mut url = moment_photo_url(value)?;
++    let mut url = if video {
++        let mut u = validate_link_thumbnail_url(value)?;
++        ensure!(
++            matches!(
++                u.host_str(),
++                Some(
++                    "szvideo.weixin.qq.com"
++                        | "shvideo.weixin.qq.com"
++                        | "video.weixin.qq.com"
++                        | "szmmsns.qpic.cn"
++                        | "shmmsns.qpic.cn"
++                        | "mmsns.qpic.cn"
++                        | "szshort.weixin.qq.com"
++                        | "shshort.weixin.qq.com"
++                )
++            ) && ["/snsvideo/", "/mmsns/", "/sns/"]
++                .iter()
++                .any(|p| u.path().starts_with(p)),
++            "moment_photo_source_not_allowed"
++        );
++        u.set_scheme("https")
++            .map_err(|_| anyhow::anyhow!("moment_photo_source_not_allowed"))?;
++        u
++    } else {
++        moment_photo_url(value)?
++    };
 +    if let Some(token) = token.filter(|token| !token.is_empty()) {
 +        ensure!(
 +            token.len() <= 512 && !token.chars().any(char::is_control),
@@ -1802,20 +1848,20 @@ index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fc
 +        url,
 +        address,
 +        |_, _| Ok(()),
-+        1024 * 1024,
-+        Duration::from_secs(3),
-+        Some(key),
++        if video { 32 * 1024 * 1024 } else { 1024 * 1024 },
++        Duration::from_secs(if video { 7 } else { 3 }),
++        Some((key, video)),
 +    )
  }
  
  /// Asynchronously download one bounded link-card thumbnail from a validated
-@@ -151,21 +225,34 @@ fn fetch_at(
+@@ -151,21 +251,34 @@ fn fetch_at(
      url: url::Url,
      address: SocketAddr,
      mut progress: impl FnMut(u64, Option<u64>) -> Result<()>,
 +    max_bytes: usize,
 +    timeout: Duration,
-+    moment_key: Option<Option<u64>>,
++    moment_key: Option<(Option<u64>, bool)>,
  ) -> Result<Vec<u8>> {
      let host = url.host_str().unwrap().to_owned();
      let client = reqwest::blocking::Client::builder()
@@ -1850,7 +1896,7 @@ index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fc
      ensure!(
          response
              .headers()
-@@ -176,7 +263,7 @@ fn fetch_at(
+@@ -176,7 +289,7 @@ fn fetch_at(
      ensure!(
          response
              .content_length()
@@ -1859,7 +1905,7 @@ index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fc
          "link_thumbnail_size_limit"
      );
      let total = response.content_length();
-@@ -190,17 +277,36 @@ fn fetch_at(
+@@ -190,17 +303,43 @@ fn fetch_at(
          if n == 0 {
              break;
          }
@@ -1875,7 +1921,7 @@ index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fc
          "media_integrity_failed"
      );
 -    super::inspect_image(&bytes)?;
-+    if let Some(key) = moment_key {
++    if let Some((key, video)) = moment_key {
 +        let encoding = response
 +            .headers()
 +            .get("x-enc")
@@ -1894,6 +1940,13 @@ index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fc
 +            ),
 +            _ => return Err(anyhow::anyhow!("moment_photo_encryption_unsupported")),
 +        }
++        if video {
++            ensure!(
++                bytes.get(4..8) == Some(b"ftyp"),
++                "moment_photo_invalid_video"
++            );
++            return Ok(bytes);
++        }
 +        super::inspect_image(&bytes).map_err(|_| anyhow::anyhow!("moment_photo_image_invalid"))?;
 +    } else {
 +        super::inspect_image(&bytes)?;
@@ -1901,7 +1954,7 @@ index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fc
      Ok(bytes)
  }
  
-@@ -208,6 +314,22 @@ fn fetch_at(
+@@ -208,6 +347,22 @@ fn fetch_at(
  mod tests {
      use super::*;
      #[test]
@@ -1924,7 +1977,22 @@ index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fc
      fn thumbnail_sources_are_public_http_without_credentials_or_redirect_targets() {
          assert!(validate_link_thumbnail_url("https://example.invalid/preview.jpg?a=1&b=2").is_ok());
          for value in [
-@@ -297,6 +419,9 @@ mod tests {
+@@ -279,9 +434,11 @@ mod tests {
+                     stream.read_exact(&mut byte).unwrap();
+                     request.push(byte[0]);
+                 }
+-                assert!(String::from_utf8(request)
+-                    .unwrap()
+-                    .starts_with("GET /preview HTTP/1.1\r\n"));
++                assert!(
++                    String::from_utf8(request)
++                        .unwrap()
++                        .starts_with("GET /preview HTTP/1.1\r\n")
++                );
+                 let _ = stream.write_all(
+                     format!("HTTP/1.1 {status}\r\nConnection: close\r\n{headers}\r\n").as_bytes(),
+                 );
+@@ -297,6 +454,9 @@ mod tests {
                  .unwrap(),
                  address,
                  |_, _| Ok(()),
@@ -1936,7 +2004,7 @@ index 831a03c875a92dbd1f631b9e44bb8345d6a11915..450451eb20045320f1b66aba933ec9fc
              if let Some(code) = expected {
 diff --git a/packages/native-client-rust/crates/wechat-protocol/src/moments.rs b/packages/native-client-rust/crates/wechat-protocol/src/moments.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1111dd802f9677de9f49834b2246eb76b4789846
+index 0000000..1111dd8
 --- /dev/null
 +++ b/packages/native-client-rust/crates/wechat-protocol/src/moments.rs
 @@ -0,0 +1,312 @@
@@ -2253,7 +2321,7 @@ index 0000000000000000000000000000000000000000..1111dd802f9677de9f49834b2246eb76
 +    }
 +}
 diff --git a/packages/native-client-rust/crates/wechat-store/src/operations.rs b/packages/native-client-rust/crates/wechat-store/src/operations.rs
-index d513962e6f33bb8ea0e19c4642603736fefbb4d1..c550710b4ead68ebb310853931827774376ae78d 100644
+index d513962..c550710 100644
 --- a/packages/native-client-rust/crates/wechat-store/src/operations.rs
 +++ b/packages/native-client-rust/crates/wechat-store/src/operations.rs
 @@ -94,7 +94,14 @@ impl Store {
@@ -2273,7 +2341,7 @@ index d513962e6f33bb8ea0e19c4642603736fefbb4d1..c550710b4ead68ebb310853931827774
              })
          {
 diff --git a/packages/shared/src/native-client.ts b/packages/shared/src/native-client.ts
-index dde40b9088b6523d07053b53dd50e1c037652806..10f2628a4dd44cb23eb168cffa2f930231a790b5 100644
+index dde40b9..10f2628 100644
 --- a/packages/shared/src/native-client.ts
 +++ b/packages/shared/src/native-client.ts
 @@ -1,4 +1,5 @@
@@ -2295,7 +2363,7 @@ index dde40b9088b6523d07053b53dd50e1c037652806..10f2628a4dd44cb23eb168cffa2f9302
    groupMembers(accountId: string, roomId: string, options?: string | NativeListOptions, signal?: AbortSignal): Promise<NativePage<NativeGroupMember>> { return this.request(`v1/accounts/${id(accountId)}/groups/${id(roomId)}/members${listQuery(options)}`, { signal }); }
    groupMember(accountId: string, roomId: string, username: string, signal?: AbortSignal): Promise<NativeGroupMemberLookup> { return this.request(`v1/accounts/${id(accountId)}/groups/${id(roomId)}/members/${id(username)}`, { signal }); }
 diff --git a/packages/shared/src/native.generated.ts b/packages/shared/src/native.generated.ts
-index 1db9dfbd50d62d295517a7e0f7319306db17e8ae..9d21ae93666f49d16191383467679f296472b2e8 100644
+index 1db9dfb..9d21ae9 100644
 --- a/packages/shared/src/native.generated.ts
 +++ b/packages/shared/src/native.generated.ts
 @@ -1873,6 +1873,88 @@ limit: number | null,
@@ -2388,7 +2456,7 @@ index 1db9dfbd50d62d295517a7e0f7319306db17e8ae..9d21ae93666f49d16191383467679f29
  /**
   * The new group name. It must not be blank and can be up to 512 bytes.
 diff --git a/packages/shared/test/native-client.test.mjs b/packages/shared/test/native-client.test.mjs
-index 024dff437aecdcabd521a010f35843136603a0a8..edd141e0aa207b7ad79294abc1feb0b162fc7f69 100644
+index 024dff4..edd141e 100644
 --- a/packages/shared/test/native-client.test.mjs
 +++ b/packages/shared/test/native-client.test.mjs
 @@ -6,6 +6,19 @@ import { tmpdir } from 'node:os';
