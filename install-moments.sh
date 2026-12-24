@@ -17,6 +17,7 @@ if ! LC_ALL=C grep -aFq moments-react "$wx" 2>/dev/null; then
     git clone --depth 1 --branch v3.1.0 https://github.com/thisnick/agent-wechat.git "$work/src"
     test "$(git -C "$work/src" rev-parse HEAD)" = 39fe026cbf42bb56605dc58c22252411453e1b81
     git -C "$work/src" apply "$PWD/patches/agent-wechat-v3.1.0-moments.patch"
+    git -C "$work/src" apply "$PWD/patches/agent-wechat-v3.1.0-push-renew.patch"
     rust="$work/src/packages/native-client-rust"
     (cd "$rust"; cargo build --locked --release -j "${CARGO_BUILD_JOBS:-1}" -p wx-native --bin wx)
     binary=$rust/target/release/wx

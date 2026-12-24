@@ -1,0 +1,134 @@
+diff --git a/packages/native-client-rust/crates/wechat-core/src/push.rs b/packages/native-client-rust/crates/wechat-core/src/push.rs
+index 8da326a..d08cc24 100644
+--- a/packages/native-client-rust/crates/wechat-core/src/push.rs
++++ b/packages/native-client-rust/crates/wechat-core/src/push.rs
+@@ -4,6 +4,14 @@ use wechat_protocol::wire::{Heartbeat, SyncBatch};
+ fn heartbeat_interval(heartbeat: &Heartbeat) -> Duration {
+     Duration::from_secs((heartbeat.next_interval as u64).clamp(30, 180))
+ }
++fn should_renew_push(
++    error: &anyhow::Error,
++    fence: &SessionFence,
++    renewed: Option<&SessionFence>,
++) -> bool {
++    auth_rejected(error) && renewed != Some(fence)
++}
++
+ impl Core {
+     pub(super) fn push_connected(&self, account: &str) -> bool {
+         self.push_health
+@@ -69,9 +77,10 @@ impl Core {
+         let account = account.to_owned();
+         tokio::spawn(async move {
+             let mut backoff = 1;
++            let mut renewed = None;
+             while !core.stopping.load(Ordering::SeqCst) && core.store.account(&account).is_ok() {
+                 if core.push_allowed(&account).unwrap_or(false) {
+-                    let result = core.push_session(&account, &ready).await;
++                    let result = core.push_session(&account, &ready, &mut renewed).await;
+                     let was_ready = ready.swap(false, Ordering::AcqRel);
+                     if was_ready {
+                         backoff = 1;
+@@ -95,9 +104,62 @@ impl Core {
+         });
+         Ok(())
+     }
+-    async fn push_session(self: &Arc<Self>, account: &str, ready: &AtomicBool) -> Result<()> {
+-        self.session_request(account, "push", |fence| {
+-            self.push_session_active(account, ready, fence)
++    async fn push_session(
++        self: &Arc<Self>,
++        account: &str,
++        ready: &AtomicBool,
++        renewed: &mut Option<SessionFence>,
++    ) -> Result<()> {
++        self.session_request(account, "push", |fence| async move {
++            let started = Instant::now();
++            let result = self
++                .push_session_active(account, ready, fence.clone())
++                .await;
++            if ready.load(Ordering::Acquire) && started.elapsed() >= Duration::from_secs(60) {
++                *renewed = None;
++            }
++            let Err(ref error) = result else {
++                return result;
++            };
++            if !should_renew_push(error, &fence, renewed.as_ref())
++                || !self.upstream.uses_account_owner()
++            {
++                return result;
++            }
++            // Only the current, still connected account may ask for renewal.
++            // Reopen the push stream on the next worker iteration, never replay a send.
++            let guard = self.lock_account(account).await?;
++            let core = self.clone();
++            let owned = account.to_owned();
++            let next = blocking(move || {
++                let _guard = guard;
++                let state = core.push_state(&owned, &fence)?;
++                let upstream = core.account_upstream(&owned)?;
++                let updated = upstream.renew_session(&state, "agent-wechat")?;
++                let current = core.session_fence(&owned)?;
++                anyhow::ensure!(
++                    current.logout_epoch == fence.logout_epoch
++                        && current.authorization == authorization(&updated)?,
++                    "session_superseded"
++                );
++                core.push_state(&owned, &current)?;
++                let _ = core.project_saved_login(&owned, &updated);
++                Ok(current)
++            })
++            .await;
++            match next {
++                Ok(current) => {
++                    *renewed = Some(current);
++                    let _ = self.store.append_event(
++                        account,
++                        "account.push",
++                        &json!({"state":"reconnecting","reason":"push_session_renewed"}),
++                    );
++                    Ok(())
++                }
++                Err(e) if auth_rejected(&e) => result,
++                Err(e) => Err(e),
++            }
+         })
+         .await
+     }
+@@ -353,6 +415,36 @@ fn poll_with_long_link(
+ mod tests {
+     use super::*;
+     #[test]
++    fn push_renewal_only_on_typed_rejection_and_once_per_failed_reconnect() {
++        use wechat_protocol::{Service, ServiceRejected};
++        let old = SessionFence {
++            authorization: [1; 32],
++            logout_epoch: None,
++        };
++        let new = SessionFence {
++            authorization: [2; 32],
++            logout_epoch: None,
++        };
++        let reject = anyhow::Error::new(ServiceRejected::new(Service::Heartbeat, -13));
++        assert!(should_renew_push(&reject, &old, None));
++        assert!(!should_renew_push(&reject, &new, Some(&new)));
++        assert!(!should_renew_push(
++            &anyhow::anyhow!("network timeout"),
++            &old,
++            None
++        ));
++        assert!(!should_renew_push(
++            &anyhow::anyhow!("auth_required"),
++            &old,
++            None
++        ));
++        assert!(!should_renew_push(
++            &anyhow::anyhow!("heartbeat -13"),
++            &old,
++            None
++        ));
++    }
++    #[test]
+     fn cookie_rotation_keeps_socket_but_key_routing_or_identity_changes_do_not() {
+         let original = super::super::tests::state();
+         let mut changed = original.clone();

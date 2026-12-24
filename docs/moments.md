@@ -30,7 +30,8 @@ bridge_dir=$(pwd)
 git clone --depth 1 --branch v3.1.0 https://github.com/thisnick/agent-wechat.git ../agent-wechat-moments
 cd ../agent-wechat-moments
 test "$(git rev-parse HEAD)" = 39fe026cbf42bb56605dc58c22252411453e1b81 &&
-  git apply "$bridge_dir/patches/agent-wechat-v3.1.0-moments.patch"
+  git apply "$bridge_dir/patches/agent-wechat-v3.1.0-moments.patch" &&
+  git apply "$bridge_dir/patches/agent-wechat-v3.1.0-push-renew.patch"
 cargo build --locked --release --manifest-path packages/native-client-rust/Cargo.toml -p wx-native --bin wx
 moments_wx="$PWD/packages/native-client-rust/target/release/wx"
 cd "$bridge_dir"
